@@ -1,0 +1,532 @@
+package com.example.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.domain.PaceProfileType
+import com.example.domain.RouteMath
+import com.example.domain.SampleRoute
+import com.example.ui.RoadTripUiState
+import com.example.ui.theme.Indigo500
+import com.example.ui.theme.Sky200
+import com.example.ui.theme.Sky300
+import com.example.ui.theme.Sky400
+import com.example.ui.theme.Sky500
+import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate300
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate500
+import com.example.ui.theme.Slate700
+import com.example.ui.theme.Slate800
+import com.example.ui.theme.Slate900
+import com.example.ui.theme.Slate950
+import com.example.ui.theme.White
+
+@Composable
+fun RoutePlannerCard(
+    state: RoadTripUiState,
+    onOriginChanged: (String) -> Unit,
+    onDestChanged: (String) -> Unit,
+    onSwapClick: () -> Unit,
+    onGpsClick: () -> Unit,
+    onSampleClick: (SampleRoute) -> Unit,
+    onDepartureClick: () -> Unit,
+    onPaceSelected: (PaceProfileType) -> Unit,
+    onCustomFreqChanged: (String) -> Unit,
+    onCustomStopChanged: (String) -> Unit,
+    onCustomMealChanged: (String) -> Unit,
+    onPlanTripClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = Slate900.copy(alpha = 0.85f),
+        shape = RoundedCornerShape(18.dp),
+        tonalElevation = 2.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, Slate800, RoundedCornerShape(18.dp))
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(16.dp)
+        ) {
+            // Section header + sample route buttons
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.section_plan_route),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = Slate300
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    SampleRouteChip(
+                        text = stringResource(R.string.sample_chicago),
+                        tag = "sample_chicago_button",
+                        onClick = { onSampleClick(SampleRoute.CHICAGO_MPLS) }
+                    )
+                    SampleRouteChip(
+                        text = stringResource(R.string.sample_denver),
+                        tag = "sample_denver_button",
+                        onClick = { onSampleClick(SampleRoute.DENVER_SLC) }
+                    )
+                }
+            }
+
+            // Origin & Destination Inputs with centered swap button
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.label_starting_point),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Slate400
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onGpsClick)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("use_gps_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MyLocation,
+                            contentDescription = stringResource(R.string.action_use_gps),
+                            tint = Sky400,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.action_use_gps),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Sky400
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = state.originInput,
+                    onValueChange = onOriginChanged,
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.hint_origin),
+                            color = Slate500,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    colors = darkInputColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("origin_input")
+                )
+
+                // Swap button (48dp touch target around 34dp visual circle)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp)
+                ) {
+                    IconButton(
+                        onClick = onSwapClick,
+                        modifier = Modifier.testTag("swap_endpoints_button")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Slate800)
+                                .border(1.dp, Slate700, CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SwapVert,
+                                contentDescription = stringResource(R.string.cd_swap_endpoints),
+                                tint = Slate200,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.label_destination),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Slate400,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+                OutlinedTextField(
+                    value = state.destInput,
+                    onValueChange = onDestChanged,
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.hint_dest),
+                            color = Slate500,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onPlanTripClick() }),
+                    colors = darkInputColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("destination_input")
+                )
+            }
+
+            // Planned Departure Date/Time trigger
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.label_planned_departure),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Slate400
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Slate950)
+                        .border(1.dp, Slate700.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onDepartureClick)
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
+                        .testTag("departure_picker_button")
+                ) {
+                    Text(
+                        text = RouteMath.formatDayTime(state.departureEpochMs),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = White
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.CalendarMonth,
+                        contentDescription = stringResource(R.string.cd_pick_departure),
+                        tint = Sky400,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            HorizontalDivider(color = Slate800.copy(alpha = 0.8f))
+
+            // 2. Pit-Stop Pace Profile
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.section_pace_profile),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = Slate300
+                    )
+                    Text(
+                        text = state.paceProfile.hint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Slate400,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Row 1: Nonstop & Solo / Fast
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PaceProfileButton(
+                        profile = PaceProfileType.NONSTOP,
+                        selected = state.paceProfile == PaceProfileType.NONSTOP,
+                        onClick = { onPaceSelected(PaceProfileType.NONSTOP) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    PaceProfileButton(
+                        profile = PaceProfileType.SOLO,
+                        selected = state.paceProfile == PaceProfileType.SOLO,
+                        onClick = { onPaceSelected(PaceProfileType.SOLO) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Row 2: Standard & Kids / Pets
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PaceProfileButton(
+                        profile = PaceProfileType.STANDARD,
+                        selected = state.paceProfile == PaceProfileType.STANDARD,
+                        onClick = { onPaceSelected(PaceProfileType.STANDARD) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    PaceProfileButton(
+                        profile = PaceProfileType.FAMILY,
+                        selected = state.paceProfile == PaceProfileType.FAMILY,
+                        onClick = { onPaceSelected(PaceProfileType.FAMILY) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Row 3: Custom Pace (full width)
+                PaceProfileButton(
+                    profile = PaceProfileType.CUSTOM,
+                    selected = state.paceProfile == PaceProfileType.CUSTOM,
+                    onClick = { onPaceSelected(PaceProfileType.CUSTOM) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Custom Pace numeric inputs
+                AnimatedVisibility(visible = state.paceProfile == PaceProfileType.CUSTOM) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Slate950.copy(alpha = 0.75f))
+                            .border(1.dp, Slate800, RoundedCornerShape(12.dp))
+                            .padding(10.dp)
+                    ) {
+                        CustomPaceField(
+                            label = stringResource(R.string.label_custom_every_hrs),
+                            value = state.customFreqHrsText,
+                            onValueChange = onCustomFreqChanged,
+                            keyboardType = KeyboardType.Decimal,
+                            tag = "custom_freq_input",
+                            modifier = Modifier.weight(1f)
+                        )
+                        CustomPaceField(
+                            label = stringResource(R.string.label_custom_stop_min),
+                            value = state.customStopMinText,
+                            onValueChange = onCustomStopChanged,
+                            keyboardType = KeyboardType.Number,
+                            tag = "custom_stop_input",
+                            modifier = Modifier.weight(1f)
+                        )
+                        CustomPaceField(
+                            label = stringResource(R.string.label_custom_meal_min),
+                            value = state.customMealMinText,
+                            onValueChange = onCustomMealChanged,
+                            keyboardType = KeyboardType.Number,
+                            tag = "custom_meal_input",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Primary Action CTA button
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = if (state.isLoading) {
+                                listOf(Sky500.copy(alpha = 0.6f), Indigo500.copy(alpha = 0.6f))
+                            } else {
+                                listOf(Sky500, Indigo500)
+                            }
+                        )
+                    )
+                    .clickable(enabled = !state.isLoading, onClick = onPlanTripClick)
+                    .testTag("plan_trip_button")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(
+                            color = White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
+                    Text(
+                        text = if (state.isLoading) state.loadingMessage else stringResource(R.string.action_get_forecast),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SampleRouteChip(
+    text: String,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .background(Slate800)
+            .border(1.dp, Slate700.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag(tag)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            color = Sky300
+        )
+    }
+}
+
+@Composable
+private fun PaceProfileButton(
+    profile: PaceProfileType,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = if (selected) Sky500.copy(alpha = 0.16f) else Slate950
+    val borderColor = if (selected) Sky500 else Slate700
+    val subColor = if (selected) Sky300.copy(alpha = 0.85f) else Slate400
+
+    Column(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+            .testTag("pace_${profile.name.lowercase()}")
+    ) {
+        Text(
+            text = "${profile.emoji} ${profile.displayTitle}",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = if (selected) Sky200 else White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = profile.subtitle,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = subColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun CustomPaceField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    keyboardType: KeyboardType,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Slate400,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            shape = RoundedCornerShape(8.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            textStyle = MaterialTheme.typography.bodySmall.copy(color = White),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Slate900,
+                unfocusedContainerColor = Slate900,
+                focusedBorderColor = Sky500,
+                unfocusedBorderColor = Slate700,
+                focusedTextColor = White,
+                unfocusedTextColor = White,
+                cursorColor = Sky400
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(tag)
+        )
+    }
+}
+
+@Composable
+private fun darkInputColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Slate950,
+    unfocusedContainerColor = Slate950,
+    focusedBorderColor = Sky500,
+    unfocusedBorderColor = Slate700.copy(alpha = 0.9f),
+    focusedTextColor = White,
+    unfocusedTextColor = White,
+    cursorColor = Sky400
+)

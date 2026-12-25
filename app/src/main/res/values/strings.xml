@@ -1,0 +1,69 @@
+<resources>
+    <string name="app_name">RoadTrip Weather</string>
+    <string name="app_subtitle">Time-synced route forecast &amp; pit-stop planner</string>
+    <string name="badge_live_apis">Zero-Key Live APIs (OSRM + Open-Meteo)</string>
+
+    <string name="section_plan_route">1. PLAN YOUR ROUTE</string>
+    <string name="sample_chicago">Chicago → MPLS</string>
+    <string name="sample_denver">Denver → SLC</string>
+    <string name="label_starting_point">Starting Point</string>
+    <string name="label_destination">Destination</string>
+    <string name="hint_origin">e.g., Chicago, IL</string>
+    <string name="hint_dest">e.g., Minneapolis, MN</string>
+    <string name="action_use_gps">Use My GPS</string>
+    <string name="cd_swap_endpoints">Swap start and destination</string>
+    <string name="label_planned_departure">Planned Departure (Local Time)</string>
+    <string name="cd_pick_departure">Select planned departure date and time</string>
+
+    <string name="section_pace_profile">2. PIT-STOP PACE PROFILE</string>
+    <string name="label_custom_every_hrs">Every (hrs)</string>
+    <string name="label_custom_stop_min">Stop (min)</string>
+    <string name="label_custom_meal_min">Meal (min)</string>
+
+    <string name="action_get_forecast">Get Route Weather Forecast</string>
+    <string name="loading_geocoding">Finding locations…</string>
+    <string name="loading_routing">Calculating driving route…</string>
+    <string name="loading_weather">Fetching 72-hour route weather…</string>
+
+    <string name="map_title">Interactive Route Map</string>
+    <string name="legend_clear">Clear</string>
+    <string name="legend_caution">Caution</string>
+    <string name="legend_hazard">Hazard</string>
+    <string name="cd_close_banner">Dismiss status message</string>
+    <string name="cd_close_popup">Close checkpoint popup</string>
+
+    <string name="stat_distance">DISTANCE</string>
+    <string name="stat_driving_time">DRIVING TIME</string>
+    <string name="stat_pit_stops">EST. PIT STOPS</string>
+    <string name="stat_total_trip">TOTAL TRIP</string>
+    <string name="stat_arrival">EST. ARRIVAL</string>
+    <string name="stat_weather_risk">WEATHER RISK</string>
+
+    <string name="shift_title">Instant \"What-If\" Departure Shift</string>
+    <string name="shift_badge_offline">Offline Cached Math</string>
+    <string name="shift_subtitle">Slide to test leaving earlier or later—updates map &amp; timeline instantly with zero API calls.</string>
+    <string name="shift_effective_start">Effective Start:</string>
+    <string name="shift_min_label">-3 hrs</string>
+    <string name="shift_max_label">+24 hrs</string>
+    <string name="shift_on_time">On Time (0m)</string>
+    <string name="delay_section_title">Mid-Trip Stoppage / Delay:</string>
+    <string name="delay_section_subtitle">Add unplanned stop time to see updated weather ahead</string>
+    <string name="action_reset">Reset</string>
+
+    <string name="timeline_title">ROUTE WEATHER TIMELINE</string>
+    <string name="timeline_subtitle">Tap any checkpoint to highlight and pan to it on the map.</string>
+    <string name="metric_temp">TEMP</string>
+    <string name="metric_precip">PRECIP</string>
+    <string name="metric_gusts">GUSTS</string>
+    <string name="footer_attribution">Powered by OpenStreetMap, Nominatim, OSRM, and Open-Meteo. Forecasts are cached locally for instant offline timeline shifting.</string>
+
+    <string name="error_empty_inputs">Please enter both a starting point and a destination.</string>
+    <string name="error_gps_permission">Location permission is needed to use GPS. Please allow access or type a city.</string>
+    <string name="error_gps_unavailable">Unable to access GPS. Please check location settings or type a city.</string>
+    <string name="info_gps_fetching">Getting your current GPS location…</string>
+    <string name="dialog_pick_date_title">Departure Date</string>
+    <string name="dialog_pick_time_title">Departure Time</string>
+    <string name="action_next">Next</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_apply">Apply</string>
+</resources>
