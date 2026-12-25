@@ -44,13 +44,7 @@ class RoadTripViewModel(
     private val initialSettings = settingsStore?.loadSettings() ?: AppSettings()
 
     private val _uiState = MutableStateFlow(
-        RoadTripUiState(
-            settings = initialSettings,
-            paceProfile = initialSettings.defaultPaceProfile,
-            customFreqHrsText = initialSettings.defaultCustomFreqHrs,
-            customStopMinText = initialSettings.defaultCustomStopMin,
-            customMealMinText = initialSettings.defaultCustomMealMin
-        )
+        RoadTripUiState(settings = initialSettings)
     )
     val uiState: StateFlow<RoadTripUiState> = _uiState.asStateFlow()
 
@@ -184,19 +178,25 @@ class RoadTripViewModel(
     }
 
     fun setDefaultPaceProfile(profile: PaceProfileType) {
-        updateSettings { it.copy(defaultPaceProfile = profile) }
+        updateSettings(recalculate = true) { it.copy(defaultPaceProfile = profile) }
     }
 
     fun setDefaultCustomFreqHrs(value: String) {
-        updateSettings { it.copy(defaultCustomFreqHrs = value) }
+        updateSettings(recalculate = _uiState.value.settings.defaultPaceProfile == PaceProfileType.CUSTOM) {
+            it.copy(defaultCustomFreqHrs = value)
+        }
     }
 
     fun setDefaultCustomStopMin(value: String) {
-        updateSettings { it.copy(defaultCustomStopMin = value) }
+        updateSettings(recalculate = _uiState.value.settings.defaultPaceProfile == PaceProfileType.CUSTOM) {
+            it.copy(defaultCustomStopMin = value)
+        }
     }
 
     fun setDefaultCustomMealMin(value: String) {
-        updateSettings { it.copy(defaultCustomMealMin = value) }
+        updateSettings(recalculate = _uiState.value.settings.defaultPaceProfile == PaceProfileType.CUSTOM) {
+            it.copy(defaultCustomMealMin = value)
+        }
     }
 
     fun clearAutocompleteCache() {
@@ -411,36 +411,8 @@ class RoadTripViewModel(
     }
 
     // =========================================================================
-    // Pace & Timeline Shifting
+    // Timeline Shifting
     // =========================================================================
-
-    fun selectPaceProfile(profile: PaceProfileType) {
-        _uiState.update { current ->
-            val updated = current.copy(paceProfile = profile)
-            recalculateFromCache(updated)
-        }
-    }
-
-    fun onCustomFreqHrsChanged(value: String) {
-        _uiState.update { current ->
-            val updated = current.copy(customFreqHrsText = value)
-            if (current.paceProfile == PaceProfileType.CUSTOM) recalculateFromCache(updated) else updated
-        }
-    }
-
-    fun onCustomStopMinChanged(value: String) {
-        _uiState.update { current ->
-            val updated = current.copy(customStopMinText = value)
-            if (current.paceProfile == PaceProfileType.CUSTOM) recalculateFromCache(updated) else updated
-        }
-    }
-
-    fun onCustomMealMinChanged(value: String) {
-        _uiState.update { current ->
-            val updated = current.copy(customMealMinText = value)
-            if (current.paceProfile == PaceProfileType.CUSTOM) recalculateFromCache(updated) else updated
-        }
-    }
 
     fun updateShiftMinutes(rawMinutes: Int) {
         val clamped = rawMinutes.coerceIn(-180, 1440)
@@ -595,19 +567,21 @@ class RoadTripViewModel(
     }
 
     private fun activePaceConfig(state: RoadTripUiState): PaceConfig {
-        return if (state.paceProfile == PaceProfileType.CUSTOM) {
+        val s = state.settings
+        val profile = s.defaultPaceProfile
+        return if (profile == PaceProfileType.CUSTOM) {
             PaceConfig(
-                freqHrs = max(0.5, state.customFreqHrsText.toDoubleOrNull() ?: 2.5),
-                stopMin = max(0, state.customStopMinText.toIntOrNull() ?: 0),
-                mealMin = max(0, state.customMealMinText.toIntOrNull() ?: 0),
+                freqHrs = max(0.5, s.defaultCustomFreqHrs.toDoubleOrNull() ?: 2.5),
+                stopMin = max(0, s.defaultCustomStopMin.toIntOrNull() ?: 0),
+                mealMin = max(0, s.defaultCustomMealMin.toIntOrNull() ?: 0),
                 mealThresholdHrs = 3.5
             )
         } else {
             PaceConfig(
-                freqHrs = state.paceProfile.freqHrs,
-                stopMin = state.paceProfile.stopMin,
-                mealMin = state.paceProfile.mealMin,
-                mealThresholdHrs = state.paceProfile.mealThresholdHrs
+                freqHrs = profile.freqHrs,
+                stopMin = profile.stopMin,
+                mealMin = profile.mealMin,
+                mealThresholdHrs = profile.mealThresholdHrs
             )
         }
     }

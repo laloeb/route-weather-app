@@ -254,10 +254,7 @@ private fun PlannerMainContent(
                                         onGpsClick = { requestGpsLocation() },
                                         onSampleClick = viewModel::applySampleRoute,
                                         onDepartureClick = { showDateTimeDialog = true },
-                                        onPaceSelected = viewModel::selectPaceProfile,
-                                        onCustomFreqChanged = viewModel::onCustomFreqHrsChanged,
-                                        onCustomStopChanged = viewModel::onCustomStopMinChanged,
-                                        onCustomMealChanged = viewModel::onCustomMealMinChanged,
+                                        onChangePaceClick = viewModel::openSettings,
                                         onPlanTripClick = viewModel::planTrip,
                                         modifier = Modifier.weight(5f)
                                     )
@@ -286,10 +283,7 @@ private fun PlannerMainContent(
                                         onGpsClick = { requestGpsLocation() },
                                         onSampleClick = viewModel::applySampleRoute,
                                         onDepartureClick = { showDateTimeDialog = true },
-                                        onPaceSelected = viewModel::selectPaceProfile,
-                                        onCustomFreqChanged = viewModel::onCustomFreqHrsChanged,
-                                        onCustomStopChanged = viewModel::onCustomStopMinChanged,
-                                        onCustomMealChanged = viewModel::onCustomMealMinChanged,
+                                        onChangePaceClick = viewModel::openSettings,
                                         onPlanTripClick = viewModel::planTrip
                                     )
                                     RouteMapCard(

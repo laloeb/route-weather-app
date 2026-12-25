@@ -16,6 +16,9 @@
     <string name="cd_pick_departure">Select planned departure date and time</string>
 
     <string name="section_pace_profile">2. PIT-STOP PACE PROFILE</string>
+    <string name="label_pit_stop_pace">PIT-STOP PACE</string>
+    <string name="action_change">Change</string>
+    <string name="cd_change_pace">Active pit-stop pace, tap to change in settings</string>
     <string name="label_custom_every_hrs">Every (hrs)</string>
     <string name="label_custom_stop_min">Stop (min)</string>
     <string name="label_custom_meal_min">Meal (min)</string>
@@ -105,8 +108,8 @@
     <string name="label_dry_lookback">Dry-Road Freezing Lookback</string>
     <string name="label_dry_lookback_sub">Below-freezing clear spots only turn Amber if wet/non-clear weather occurred within this window.</string>
 
-    <string name="settings_section_defaults">DEFAULT TRIP PREFERENCES</string>
-    <string name="settings_defaults_subtitle">Used automatically when you open the app.</string>
+    <string name="settings_section_defaults">PIT-STOP PACE PROFILE</string>
+    <string name="settings_defaults_subtitle">Choose how often you stop for fuel, rest, and meals on every route.</string>
 
     <string name="settings_section_cache">OFFLINE STORAGE &amp; CACHE</string>
     <string name="settings_cache_subtitle">Clear temporary search results or downloaded map tiles.</string>

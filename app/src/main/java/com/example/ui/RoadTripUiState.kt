@@ -3,7 +3,6 @@ package com.example.ui
 import com.example.domain.AppSettings
 import com.example.domain.AutocompleteField
 import com.example.domain.LatLon
-import com.example.domain.PaceProfileType
 import com.example.domain.PlaceSuggestion
 import com.example.domain.RouteCheckpoint
 import com.example.domain.RouteEvaluation
@@ -27,10 +26,6 @@ data class RoadTripUiState(
     val originName: String = "",
     val destName: String = "",
     val departureEpochMs: Long = System.currentTimeMillis(),
-    val paceProfile: PaceProfileType = PaceProfileType.STANDARD,
-    val customFreqHrsText: String = "2.5",
-    val customStopMinText: String = "15",
-    val customMealMinText: String = "45",
     val isLoading: Boolean = false,
     val loadingMessage: String = "Get Route Weather Forecast",
     val statusBanner: StatusBanner? = null,

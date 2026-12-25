@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.SwapVert
@@ -39,9 +39,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,10 +69,7 @@ fun RoutePlannerCard(
     onGpsClick: () -> Unit,
     onSampleClick: (SampleRoute) -> Unit,
     onDepartureClick: () -> Unit,
-    onPaceSelected: (PaceProfileType) -> Unit,
-    onCustomFreqChanged: (String) -> Unit,
-    onCustomStopChanged: (String) -> Unit,
-    onCustomMealChanged: (String) -> Unit,
+    onChangePaceClick: () -> Unit,
     onPlanTripClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -321,123 +319,17 @@ fun RoutePlannerCard(
 
             HorizontalDivider(color = colors.border.copy(alpha = 0.8f))
 
-            // 2. Pit-Stop Pace Profile
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.section_pace_profile),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp
-                        ),
-                        color = colors.textSecondary
-                    )
-                    Text(
-                        text = state.paceProfile.hint,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            // Compact Active Pit-Stop Pace summary row (edit in Settings)
+            ActivePaceSummaryRow(
+                profile = state.settings.defaultPaceProfile,
+                customFreqHrs = state.settings.defaultCustomFreqHrs,
+                customStopMin = state.settings.defaultCustomStopMin,
+                customMealMin = state.settings.defaultCustomMealMin,
+                onClick = {
+                    onDismissAutocomplete()
+                    onChangePaceClick()
                 }
-
-                // Row 1: Nonstop & Solo / Fast
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaceProfileButton(
-                        profile = PaceProfileType.NONSTOP,
-                        selected = state.paceProfile == PaceProfileType.NONSTOP,
-                        onClick = {
-                            onDismissAutocomplete()
-                            onPaceSelected(PaceProfileType.NONSTOP)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    PaceProfileButton(
-                        profile = PaceProfileType.SOLO,
-                        selected = state.paceProfile == PaceProfileType.SOLO,
-                        onClick = {
-                            onDismissAutocomplete()
-                            onPaceSelected(PaceProfileType.SOLO)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Row 2: Standard & Kids / Pets
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaceProfileButton(
-                        profile = PaceProfileType.STANDARD,
-                        selected = state.paceProfile == PaceProfileType.STANDARD,
-                        onClick = {
-                            onDismissAutocomplete()
-                            onPaceSelected(PaceProfileType.STANDARD)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    PaceProfileButton(
-                        profile = PaceProfileType.FAMILY,
-                        selected = state.paceProfile == PaceProfileType.FAMILY,
-                        onClick = {
-                            onDismissAutocomplete()
-                            onPaceSelected(PaceProfileType.FAMILY)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Row 3: Custom Pace (full width)
-                PaceProfileButton(
-                    profile = PaceProfileType.CUSTOM,
-                    selected = state.paceProfile == PaceProfileType.CUSTOM,
-                    onClick = {
-                        onDismissAutocomplete()
-                        onPaceSelected(PaceProfileType.CUSTOM)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Custom Pace numeric inputs
-                AnimatedVisibility(visible = state.paceProfile == PaceProfileType.CUSTOM) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.surfaceInput)
-                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                            .padding(10.dp)
-                    ) {
-                        CustomPaceField(
-                            label = stringResource(R.string.label_custom_every_hrs),
-                            value = state.customFreqHrsText,
-                            onValueChange = onCustomFreqChanged,
-                            keyboardType = KeyboardType.Decimal,
-                            tag = "custom_freq_input",
-                            modifier = Modifier.weight(1f)
-                        )
-                        CustomPaceField(
-                            label = stringResource(R.string.label_custom_stop_min),
-                            value = state.customStopMinText,
-                            onValueChange = onCustomStopChanged,
-                            keyboardType = KeyboardType.Number,
-                            tag = "custom_stop_input",
-                            modifier = Modifier.weight(1f)
-                        )
-                        CustomPaceField(
-                            label = stringResource(R.string.label_custom_meal_min),
-                            value = state.customMealMinText,
-                            onValueChange = onCustomMealChanged,
-                            keyboardType = KeyboardType.Number,
-                            tag = "custom_meal_input",
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
+            )
 
             // Primary Action CTA button
             Box(
@@ -509,87 +401,90 @@ private fun SampleRouteChip(
 }
 
 @Composable
-private fun PaceProfileButton(
+private fun ActivePaceSummaryRow(
     profile: PaceProfileType,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    customFreqHrs: String,
+    customStopMin: String,
+    customMealMin: String,
+    onClick: () -> Unit
 ) {
     val colors = RoadTripTheme.colors
-    val bgColor = if (selected) colors.accentContainer else colors.surfaceInput
-    val borderColor = if (selected) colors.accentBorder else colors.borderStrong
-    val titleColor = if (selected) colors.accentSubtext else colors.textPrimary
-    val subColor = if (selected) colors.accentText else colors.textMuted
+    val paceCadence = if (profile == PaceProfileType.CUSTOM) {
+        formatCustomPaceHint(customFreqHrs, customStopMin, customMealMin)
+    } else {
+        profile.hint
+    }
+    val cdChangePace = stringResource(R.string.cd_change_pace)
 
-    Column(
-        modifier = modifier
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
-            .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .background(colors.surfaceInput)
+            .border(1.dp, colors.borderStrong.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp)
-            .testTag("pace_${profile.name.lowercase()}")
+            .semantics { contentDescription = "$cdChangePace. ${profile.displayTitle}, $paceCadence" }
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("active_pace_summary_row")
     ) {
-        Text(
-            text = "${profile.emoji} ${profile.displayTitle}",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = titleColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = profile.subtitle,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = subColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = stringResource(R.string.label_pit_stop_pace),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp
+                ),
+                color = colors.textMuted
+            )
+            Text(
+                text = "${profile.emoji} ${profile.displayTitle} · $paceCadence",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.action_change),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.accent
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
-@Composable
-private fun CustomPaceField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    keyboardType: KeyboardType,
-    tag: String,
-    modifier: Modifier = Modifier
-) {
-    val colors = RoadTripTheme.colors
-    Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.textMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            shape = RoundedCornerShape(8.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.surface,
-                unfocusedContainerColor = colors.surface,
-                focusedBorderColor = colors.accentBorder,
-                unfocusedBorderColor = colors.borderStrong,
-                focusedTextColor = colors.textPrimary,
-                unfocusedTextColor = colors.textPrimary,
-                cursorColor = colors.accent
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(tag)
-        )
+private fun formatCustomPaceHint(
+    freqHrsText: String,
+    stopMinText: String,
+    mealMinText: String
+): String {
+    val freq = (freqHrsText.toDoubleOrNull() ?: 2.5).coerceAtLeast(0.5)
+    val stopMin = (stopMinText.toIntOrNull() ?: 0).coerceAtLeast(0)
+    val mealMin = (mealMinText.toIntOrNull() ?: 0).coerceAtLeast(0)
+    val freqLabel = if (freq % 1.0 == 0.0) freq.toInt().toString() else freq.toString()
+    return when {
+        stopMin > 0 && mealMin > 0 -> "${stopMin}m / ${freqLabel}h + ${mealMin}m meal"
+        stopMin > 0 -> "${stopMin}m / ${freqLabel}h"
+        mealMin > 0 -> "${mealMin}m meal"
+        else -> "0 min stops"
     }
 }
 
