@@ -25,27 +25,36 @@ object WmoWeatherMapper {
         65 to BaseWmo("Heavy Rain", "⛈️", WeatherRisk.HAZARD),
         66 to BaseWmo("Light Freezing Rain", "🧊", WeatherRisk.HAZARD),
         67 to BaseWmo("Heavy Freezing Rain", "🧊", WeatherRisk.HAZARD),
-        71 to BaseWmo("Light Snow", "🌨️", WeatherRisk.HAZARD),
+        71 to BaseWmo("Light Snow", "🌨️", WeatherRisk.CAUTION),
         73 to BaseWmo("Moderate Snow", "❄️", WeatherRisk.HAZARD),
         75 to BaseWmo("Heavy Snow", "❄️", WeatherRisk.HAZARD),
-        77 to BaseWmo("Snow Grains", "🌨️", WeatherRisk.HAZARD),
+        77 to BaseWmo("Snow Grains", "🌨️", WeatherRisk.CAUTION),
         80 to BaseWmo("Light Rain Showers", "🌦️", WeatherRisk.CAUTION),
         81 to BaseWmo("Moderate Showers", "🌧️", WeatherRisk.CAUTION),
         82 to BaseWmo("Violent Rain Showers", "⛈️", WeatherRisk.HAZARD),
-        85 to BaseWmo("Light Snow Showers", "🌨️", WeatherRisk.HAZARD),
+        85 to BaseWmo("Light Snow Showers", "🌨️", WeatherRisk.CAUTION),
         86 to BaseWmo("Heavy Snow Showers", "❄️", WeatherRisk.HAZARD),
         95 to BaseWmo("Thunderstorm", "⛈️", WeatherRisk.HAZARD),
         96 to BaseWmo("Thunderstorm w/ Hail", "⛈️", WeatherRisk.HAZARD),
         99 to BaseWmo("Severe Thunderstorm", "⛈️", WeatherRisk.HAZARD)
     )
 
-    fun map(code: Int, windGustsMph: Int, precipInch: Double, tempF: Int): WmoInfo {
+    fun map(
+        code: Int,
+        windGustsMph: Int,
+        precipInch: Double,
+        tempF: Int,
+        hasRecentNonClearWeather24h: Boolean = false
+    ): WmoInfo {
         val info = table[code] ?: BaseWmo("Mixed Conditions", "🌤️", WeatherRisk.CLEAR)
         var risk = info.baseRisk
 
         if (windGustsMph >= 35 || precipInch >= 0.25) {
             risk = WeatherRisk.HAZARD
-        } else if (risk == WeatherRisk.CLEAR && (windGustsMph >= 25 || tempF <= 32)) {
+        } else if (
+            risk == WeatherRisk.CLEAR &&
+            (windGustsMph >= 25 || (tempF <= 32 && hasRecentNonClearWeather24h))
+        ) {
             risk = WeatherRisk.CAUTION
         }
 

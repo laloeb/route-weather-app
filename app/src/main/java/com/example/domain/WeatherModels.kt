@@ -176,3 +176,17 @@ enum class SampleRoute(
     CHICAGO_MPLS("Chicago, IL", "Minneapolis, MN"),
     DENVER_SLC("Denver, CO", "Salt Lake City, UT")
 }
+
+enum class AutocompleteField {
+    NONE,
+    ORIGIN,
+    DESTINATION
+}
+
+data class PlaceSuggestion(
+    val primaryText: String,
+    val secondaryText: String,
+    val displayLabel: String,
+    val countryCode: String,
+    val location: LatLon
+)

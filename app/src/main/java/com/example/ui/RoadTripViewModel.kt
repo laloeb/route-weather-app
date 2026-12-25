@@ -3,17 +3,23 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.RouteWeatherRepository
+import com.example.domain.AutocompleteField
 import com.example.domain.BannerType
+import com.example.domain.LatLon
 import com.example.domain.PaceConfig
 import com.example.domain.PaceProfileType
+import com.example.domain.PlaceSuggestion
 import com.example.domain.RouteMath
 import com.example.domain.SampleRoute
 import com.example.domain.StatusBanner
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.max
@@ -26,12 +32,109 @@ class RoadTripViewModel(
     private val _uiState = MutableStateFlow(RoadTripUiState())
     val uiState: StateFlow<RoadTripUiState> = _uiState.asStateFlow()
 
+    private var suggestionJob: Job? = null
+    private val coordRegex = Regex("^(-?\\d+(\\.\\d+)?)\\s*,\\s*(-?\\d+(\\.\\d+)?)$")
+
     fun onOriginChanged(value: String) {
-        _uiState.update { it.copy(originInput = value) }
+        _uiState.update { it.copy(originInput = value, selectedOriginCoords = null) }
+        scheduleAutocomplete(AutocompleteField.ORIGIN, value)
     }
 
     fun onDestChanged(value: String) {
-        _uiState.update { it.copy(destInput = value) }
+        _uiState.update { it.copy(destInput = value, selectedDestCoords = null) }
+        scheduleAutocomplete(AutocompleteField.DESTINATION, value)
+    }
+
+    fun selectSuggestion(field: AutocompleteField, suggestion: PlaceSuggestion) {
+        suggestionJob?.cancel()
+        _uiState.update { current ->
+            when (field) {
+                AutocompleteField.ORIGIN -> current.copy(
+                    originInput = suggestion.displayLabel,
+                    selectedOriginCoords = suggestion.location,
+                    activeAutocompleteField = AutocompleteField.NONE,
+                    originSuggestions = emptyList(),
+                    destSuggestions = emptyList(),
+                    isSearchingSuggestions = false
+                )
+                AutocompleteField.DESTINATION -> current.copy(
+                    destInput = suggestion.displayLabel,
+                    selectedDestCoords = suggestion.location,
+                    activeAutocompleteField = AutocompleteField.NONE,
+                    originSuggestions = emptyList(),
+                    destSuggestions = emptyList(),
+                    isSearchingSuggestions = false
+                )
+                AutocompleteField.NONE -> current
+            }
+        }
+    }
+
+    fun dismissAutocomplete() {
+        suggestionJob?.cancel()
+        _uiState.update {
+            it.copy(
+                activeAutocompleteField = AutocompleteField.NONE,
+                originSuggestions = emptyList(),
+                destSuggestions = emptyList(),
+                isSearchingSuggestions = false
+            )
+        }
+    }
+
+    private fun scheduleAutocomplete(field: AutocompleteField, rawQuery: String) {
+        suggestionJob?.cancel()
+        val trimmed = rawQuery.trim()
+        if (trimmed.length < 3 || coordRegex.matches(trimmed)) {
+            _uiState.update {
+                it.copy(
+                    activeAutocompleteField = AutocompleteField.NONE,
+                    originSuggestions = if (field == AutocompleteField.ORIGIN) emptyList() else it.originSuggestions,
+                    destSuggestions = if (field == AutocompleteField.DESTINATION) emptyList() else it.destSuggestions,
+                    isSearchingSuggestions = false
+                )
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                activeAutocompleteField = field,
+                isSearchingSuggestions = false
+            )
+        }
+
+        suggestionJob = viewModelScope.launch {
+            delay(500L)
+            if (!isActive) return@launch
+            _uiState.update { current ->
+                if (current.activeAutocompleteField == field) {
+                    current.copy(isSearchingSuggestions = true)
+                } else {
+                    current
+                }
+            }
+
+            val matches = repository.searchPlaceSuggestions(trimmed)
+            if (!isActive) return@launch
+
+            _uiState.update { current ->
+                val expectedText = when (field) {
+                    AutocompleteField.ORIGIN -> current.originInput.trim()
+                    AutocompleteField.DESTINATION -> current.destInput.trim()
+                    AutocompleteField.NONE -> ""
+                }
+                if (current.activeAutocompleteField != field || expectedText != trimmed) {
+                    current
+                } else {
+                    current.copy(
+                        originSuggestions = if (field == AutocompleteField.ORIGIN) matches else current.originSuggestions,
+                        destSuggestions = if (field == AutocompleteField.DESTINATION) matches else current.destSuggestions,
+                        isSearchingSuggestions = false
+                    )
+                }
+            }
+        }
     }
 
     fun onDepartureSelected(epochMs: Long) {
@@ -39,10 +142,17 @@ class RoadTripViewModel(
     }
 
     fun swapEndpoints() {
+        suggestionJob?.cancel()
         _uiState.update {
             it.copy(
                 originInput = it.destInput,
-                destInput = it.originInput
+                destInput = it.originInput,
+                selectedOriginCoords = it.selectedDestCoords,
+                selectedDestCoords = it.selectedOriginCoords,
+                activeAutocompleteField = AutocompleteField.NONE,
+                originSuggestions = emptyList(),
+                destSuggestions = emptyList(),
+                isSearchingSuggestions = false
             )
         }
     }
@@ -56,20 +166,34 @@ class RoadTripViewModel(
     }
 
     fun onGpsLocationResolved(lat: Double, lon: Double) {
+        suggestionJob?.cancel()
         val formatted = String.format(Locale.US, "%.4f, %.4f", lat, lon)
+        val label = String.format(Locale.US, "GPS (%.3f, %.3f)", lat, lon)
         _uiState.update {
             it.copy(
                 originInput = formatted,
+                selectedOriginCoords = LatLon(lat = lat, lon = lon, name = label),
+                activeAutocompleteField = AutocompleteField.NONE,
+                originSuggestions = emptyList(),
+                destSuggestions = emptyList(),
+                isSearchingSuggestions = false,
                 statusBanner = null
             )
         }
     }
 
     fun applySampleRoute(sample: SampleRoute) {
+        suggestionJob?.cancel()
         _uiState.update {
             it.copy(
                 originInput = sample.origin,
-                destInput = sample.destination
+                destInput = sample.destination,
+                selectedOriginCoords = null,
+                selectedDestCoords = null,
+                activeAutocompleteField = AutocompleteField.NONE,
+                originSuggestions = emptyList(),
+                destSuggestions = emptyList(),
+                isSearchingSuggestions = false
             )
         }
         planTrip()
@@ -146,6 +270,7 @@ class RoadTripViewModel(
     }
 
     fun planTrip() {
+        suggestionJob?.cancel()
         val snapshot = _uiState.value
         if (snapshot.isLoading) return
 
@@ -153,14 +278,22 @@ class RoadTripViewModel(
             _uiState.update {
                 it.copy(
                     statusBanner = null,
+                    activeAutocompleteField = AutocompleteField.NONE,
+                    originSuggestions = emptyList(),
+                    destSuggestions = emptyList(),
+                    isSearchingSuggestions = false,
                     isLoading = true,
                     loadingMessage = "Finding locations…"
                 )
             }
 
             try {
-                val originDeferred = async { repository.geocodePlace(snapshot.originInput) }
-                val destDeferred = async { repository.geocodePlace(snapshot.destInput) }
+                val originDeferred = async {
+                    snapshot.selectedOriginCoords ?: repository.geocodePlace(snapshot.originInput)
+                }
+                val destDeferred = async {
+                    snapshot.selectedDestCoords ?: repository.geocodePlace(snapshot.destInput)
+                }
                 val origin = originDeferred.await()
                 val dest = destDeferred.await()
 

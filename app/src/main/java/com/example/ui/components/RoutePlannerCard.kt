@@ -46,7 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.domain.AutocompleteField
 import com.example.domain.PaceProfileType
+import com.example.domain.PlaceSuggestion
 import com.example.domain.RouteMath
 import com.example.domain.SampleRoute
 import com.example.ui.RoadTripUiState
@@ -70,6 +72,8 @@ fun RoutePlannerCard(
     state: RoadTripUiState,
     onOriginChanged: (String) -> Unit,
     onDestChanged: (String) -> Unit,
+    onSuggestionSelected: (AutocompleteField, PlaceSuggestion) -> Unit,
+    onDismissAutocomplete: () -> Unit,
     onSwapClick: () -> Unit,
     onGpsClick: () -> Unit,
     onSampleClick: (SampleRoute) -> Unit,
@@ -137,7 +141,10 @@ fun RoutePlannerCard(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onGpsClick)
+                            .clickable(onClick = {
+                                onDismissAutocomplete()
+                                onGpsClick()
+                            })
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                             .testTag("use_gps_button")
                     ) {
@@ -166,13 +173,37 @@ fun RoutePlannerCard(
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
+                    trailingIcon = if (
+                        state.isSearchingSuggestions &&
+                        state.activeAutocompleteField == AutocompleteField.ORIGIN
+                    ) {
+                        {
+                            CircularProgressIndicator(
+                                color = Sky400,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardActions = KeyboardActions(onNext = { onDismissAutocomplete() }),
                     colors = darkInputColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("origin_input")
+                )
+
+                AutocompleteDropdown(
+                    visible = state.activeAutocompleteField == AutocompleteField.ORIGIN,
+                    suggestions = state.originSuggestions,
+                    tagPrefix = "origin",
+                    onSelect = { suggestion ->
+                        onSuggestionSelected(AutocompleteField.ORIGIN, suggestion)
+                    }
                 )
 
                 // Swap button (48dp touch target around 34dp visual circle)
@@ -220,14 +251,42 @@ fun RoutePlannerCard(
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
+                    trailingIcon = if (
+                        state.isSearchingSuggestions &&
+                        state.activeAutocompleteField == AutocompleteField.DESTINATION
+                    ) {
+                        {
+                            CircularProgressIndicator(
+                                color = Sky400,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onPlanTripClick() }),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            onDismissAutocomplete()
+                            onPlanTripClick()
+                        }
+                    ),
                     colors = darkInputColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("destination_input")
+                )
+
+                AutocompleteDropdown(
+                    visible = state.activeAutocompleteField == AutocompleteField.DESTINATION,
+                    suggestions = state.destSuggestions,
+                    tagPrefix = "dest",
+                    onSelect = { suggestion ->
+                        onSuggestionSelected(AutocompleteField.DESTINATION, suggestion)
+                    }
                 )
             }
 
@@ -247,7 +306,10 @@ fun RoutePlannerCard(
                         .clip(RoundedCornerShape(12.dp))
                         .background(Slate950)
                         .border(1.dp, Slate700.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
-                        .clickable(onClick = onDepartureClick)
+                        .clickable(onClick = {
+                            onDismissAutocomplete()
+                            onDepartureClick()
+                        })
                         .padding(horizontal = 14.dp, vertical = 14.dp)
                         .testTag("departure_picker_button")
                 ) {
@@ -296,13 +358,19 @@ fun RoutePlannerCard(
                     PaceProfileButton(
                         profile = PaceProfileType.NONSTOP,
                         selected = state.paceProfile == PaceProfileType.NONSTOP,
-                        onClick = { onPaceSelected(PaceProfileType.NONSTOP) },
+                        onClick = {
+                            onDismissAutocomplete()
+                            onPaceSelected(PaceProfileType.NONSTOP)
+                        },
                         modifier = Modifier.weight(1f)
                     )
                     PaceProfileButton(
                         profile = PaceProfileType.SOLO,
                         selected = state.paceProfile == PaceProfileType.SOLO,
-                        onClick = { onPaceSelected(PaceProfileType.SOLO) },
+                        onClick = {
+                            onDismissAutocomplete()
+                            onPaceSelected(PaceProfileType.SOLO)
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -312,13 +380,19 @@ fun RoutePlannerCard(
                     PaceProfileButton(
                         profile = PaceProfileType.STANDARD,
                         selected = state.paceProfile == PaceProfileType.STANDARD,
-                        onClick = { onPaceSelected(PaceProfileType.STANDARD) },
+                        onClick = {
+                            onDismissAutocomplete()
+                            onPaceSelected(PaceProfileType.STANDARD)
+                        },
                         modifier = Modifier.weight(1f)
                     )
                     PaceProfileButton(
                         profile = PaceProfileType.FAMILY,
                         selected = state.paceProfile == PaceProfileType.FAMILY,
-                        onClick = { onPaceSelected(PaceProfileType.FAMILY) },
+                        onClick = {
+                            onDismissAutocomplete()
+                            onPaceSelected(PaceProfileType.FAMILY)
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -327,7 +401,10 @@ fun RoutePlannerCard(
                 PaceProfileButton(
                     profile = PaceProfileType.CUSTOM,
                     selected = state.paceProfile == PaceProfileType.CUSTOM,
-                    onClick = { onPaceSelected(PaceProfileType.CUSTOM) },
+                    onClick = {
+                        onDismissAutocomplete()
+                        onPaceSelected(PaceProfileType.CUSTOM)
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 

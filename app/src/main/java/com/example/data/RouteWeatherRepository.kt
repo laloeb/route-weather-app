@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.domain.HourlyForecast
 import com.example.domain.LatLon
+import com.example.domain.PlaceSuggestion
 import com.example.domain.RouteCheckpoint
 import com.example.domain.RouteResult
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.time.Instant
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class RouteWeatherRepository(
@@ -26,6 +28,17 @@ class RouteWeatherRepository(
 ) {
 
     private val coordRegex = Regex("^(-?\\d+(\\.\\d+)?)\\s*,\\s*(-?\\d+(\\.\\d+)?)$")
+    private val suggestionCache = ConcurrentHashMap<String, List<PlaceSuggestion>>()
+
+    private companion object {
+        const val USER_AGENT = "RoadTripWeatherAndroid/1.0"
+        const val NORTH_AMERICA_BBOX = "-170.0,14.5,-52.0,72.0"
+        const val US_CENTER_LAT = "39.8283"
+        const val US_CENTER_LON = "-98.5795"
+        const val MAX_SUGGESTIONS = 5
+        val NORTH_AMERICA_CODES = setOf("US", "CA", "MX", "PR")
+        val US_CODES = setOf("US", "PR")
+    }
 
     suspend fun geocodePlace(query: String): LatLon = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
@@ -167,6 +180,7 @@ class RouteWeatherRepository(
             .addQueryParameter("wind_speed_unit", "mph")
             .addQueryParameter("precipitation_unit", "inch")
             .addQueryParameter("timezone", "GMT")
+            .addQueryParameter("past_days", "1")
             .addQueryParameter("forecast_days", "3")
             .build()
 
@@ -193,6 +207,211 @@ class RouteWeatherRepository(
                 cp.copy(forecast = forecast)
             }
         }
+    }
+
+    suspend fun searchPlaceSuggestions(query: String): List<PlaceSuggestion> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.length < 3 || coordRegex.matches(trimmed)) {
+            return@withContext emptyList()
+        }
+
+        val cacheKey = trimmed.lowercase(Locale.US)
+        suggestionCache[cacheKey]?.let { return@withContext it }
+
+        var anyRequestSucceeded = false
+
+        // Primary: Photon (full addresses, landmarks, cities) restricted to North America bbox
+        val photonResults = runCatching {
+            val url = "https://photon.komoot.io/api".toHttpUrl().newBuilder()
+                .addQueryParameter("q", trimmed)
+                .addQueryParameter("limit", "10")
+                .addQueryParameter("lang", "en")
+                .addQueryParameter("bbox", NORTH_AMERICA_BBOX)
+                .addQueryParameter("lat", US_CENTER_LAT)
+                .addQueryParameter("lon", US_CENTER_LON)
+                .addQueryParameter("zoom", "6")
+                .addQueryParameter("location_bias_scale", "0.35")
+                .build()
+
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", USER_AGENT)
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    emptyList()
+                } else {
+                    anyRequestSucceeded = true
+                    parsePhotonSuggestions(response.body?.string().orEmpty())
+                }
+            }
+        }.getOrDefault(emptyList())
+
+        val rawSuggestions = if (photonResults.isNotEmpty()) {
+            photonResults
+        } else {
+            // Fallback: Open-Meteo Geocoding filtered strictly to North America
+            runCatching {
+                val cityQuery = trimmed.substringBefore(",").trim()
+                val url = "https://geocoding-api.open-meteo.com/v1/search".toHttpUrl().newBuilder()
+                    .addQueryParameter("name", cityQuery)
+                    .addQueryParameter("count", "15")
+                    .addQueryParameter("language", "en")
+                    .addQueryParameter("format", "json")
+                    .build()
+
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Accept", "application/json")
+                    .build()
+
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        emptyList()
+                    } else {
+                        anyRequestSucceeded = true
+                        parseOpenMeteoSuggestions(response.body?.string().orEmpty())
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+
+        val ranked = rankAndDeduplicateSuggestions(rawSuggestions)
+        if (anyRequestSucceeded) {
+            suggestionCache[cacheKey] = ranked
+        }
+        ranked
+    }
+
+    private fun parsePhotonSuggestions(body: String): List<PlaceSuggestion> {
+        if (body.isBlank()) return emptyList()
+        val features = JSONObject(body).optJSONArray("features") ?: return emptyList()
+        val results = ArrayList<PlaceSuggestion>(features.length())
+
+        for (i in 0 until features.length()) {
+            val feature = features.optJSONObject(i) ?: continue
+            val props = feature.optJSONObject("properties") ?: continue
+            val coords = feature.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
+            if (coords.length() < 2) continue
+
+            val countryCode = props.optString("countrycode").uppercase(Locale.US)
+            if (countryCode !in NORTH_AMERICA_CODES) continue
+
+            val lon = coords.optDouble(0, Double.NaN)
+            val lat = coords.optDouble(1, Double.NaN)
+            if (lat.isNaN() || lon.isNaN()) continue
+
+            val houseNumber = props.optString("housenumber").trim()
+            val street = props.optString("street").trim()
+            val name = props.optString("name").trim()
+            val city = props.optString("city").trim()
+            val state = props.optString("state").trim()
+            val country = props.optString("country").trim()
+
+            val primaryText = when {
+                houseNumber.isNotEmpty() && street.isNotEmpty() -> "$houseNumber $street"
+                street.isNotEmpty() && name.isEmpty() -> street
+                name.isNotEmpty() -> name
+                city.isNotEmpty() -> city
+                else -> state
+            }
+            if (primaryText.isBlank()) continue
+
+            val secondaryParts = buildList {
+                if (city.isNotEmpty() && !city.equals(primaryText, ignoreCase = true)) {
+                    add(city)
+                }
+                if (state.isNotEmpty() && !state.equals(primaryText, ignoreCase = true)) {
+                    add(state)
+                }
+                if (country.isNotEmpty()) {
+                    add(country)
+                }
+            }
+            val secondaryText = secondaryParts.joinToString(", ")
+
+            val displayParts = buildList {
+                add(primaryText)
+                if (city.isNotEmpty() && !city.equals(primaryText, ignoreCase = true)) add(city)
+                if (state.isNotEmpty() && !state.equals(primaryText, ignoreCase = true)) add(state)
+                if (countryCode !in US_CODES && country.isNotEmpty()) add(country)
+            }
+            val displayLabel = displayParts.joinToString(", ")
+            val shortName = listOf(primaryText, state)
+                .filter { it.isNotBlank() }
+                .distinctBy { it.lowercase(Locale.US) }
+                .joinToString(", ")
+                .ifBlank { primaryText }
+
+            results.add(
+                PlaceSuggestion(
+                    primaryText = primaryText,
+                    secondaryText = secondaryText,
+                    displayLabel = displayLabel,
+                    countryCode = countryCode,
+                    location = LatLon(lat = lat, lon = lon, name = shortName)
+                )
+            )
+        }
+        return results
+    }
+
+    private fun parseOpenMeteoSuggestions(body: String): List<PlaceSuggestion> {
+        if (body.isBlank()) return emptyList()
+        val items = JSONObject(body).optJSONArray("results") ?: return emptyList()
+        val results = ArrayList<PlaceSuggestion>(items.length())
+
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val countryCode = item.optString("country_code").uppercase(Locale.US)
+            if (countryCode !in NORTH_AMERICA_CODES) continue
+
+            val lat = item.optDouble("latitude", Double.NaN)
+            val lon = item.optDouble("longitude", Double.NaN)
+            if (lat.isNaN() || lon.isNaN()) continue
+
+            val name = item.optString("name").trim()
+            val admin1 = item.optString("admin1").trim()
+            val country = item.optString("country").trim()
+            if (name.isBlank()) continue
+
+            val secondaryText = listOf(admin1, country)
+                .filter { it.isNotBlank() }
+                .joinToString(", ")
+            val displayLabel = buildList {
+                add(name)
+                if (admin1.isNotEmpty()) add(admin1)
+                if (countryCode !in US_CODES && country.isNotEmpty()) add(country)
+            }.joinToString(", ")
+
+            results.add(
+                PlaceSuggestion(
+                    primaryText = name,
+                    secondaryText = secondaryText,
+                    displayLabel = displayLabel,
+                    countryCode = countryCode,
+                    location = LatLon(
+                        lat = lat,
+                        lon = lon,
+                        name = listOf(name, admin1).filter { it.isNotBlank() }.joinToString(", ").ifBlank { name }
+                    )
+                )
+            )
+        }
+        return results
+    }
+
+    private fun rankAndDeduplicateSuggestions(items: List<PlaceSuggestion>): List<PlaceSuggestion> {
+        val seen = HashSet<String>()
+        val unique = items.filter { item ->
+            seen.add(item.displayLabel.lowercase(Locale.US))
+        }
+        // Stable sort puts US/PR matches first while preserving relevance order within each group
+        return unique
+            .sortedBy { if (it.countryCode in US_CODES) 0 else 1 }
+            .take(MAX_SUGGESTIONS)
     }
 
     private fun parseHourlyForecast(hourly: JSONObject): HourlyForecast? {

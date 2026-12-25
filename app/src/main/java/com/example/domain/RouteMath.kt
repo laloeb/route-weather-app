@@ -135,7 +135,29 @@ object RouteMath {
         val windMph = forecast.windMph.getOrElse(bestIdx) { 0.0 }.roundToInt()
         val gustsMph = forecast.gustsMph.getOrElse(bestIdx) { 0.0 }.roundToInt()
         val code = forecast.weatherCode.getOrElse(bestIdx) { 0 }
-        val wmo = WmoWeatherMapper.map(code, gustsMph, precipInch, tempF)
+
+        // Check if there was any precipitation or non-clear weather (codes outside 0..3) in the past 24 hours
+        val lookbackStartMs = targetMs - 86_400_000L
+        var hasRecentNonClearWeather24h = false
+        for (i in times.indices) {
+            val t = times[i]
+            if (t in lookbackStartMs..targetMs) {
+                val pastPrecip = forecast.precipInch.getOrElse(i) { 0.0 }
+                val pastCode = forecast.weatherCode.getOrElse(i) { 0 }
+                if (pastPrecip > 0.0 || pastCode !in 0..3) {
+                    hasRecentNonClearWeather24h = true
+                    break
+                }
+            }
+        }
+
+        val wmo = WmoWeatherMapper.map(
+            code = code,
+            windGustsMph = gustsMph,
+            precipInch = precipInch,
+            tempF = tempF,
+            hasRecentNonClearWeather24h = hasRecentNonClearWeather24h
+        )
 
         return ResolvedWeather(
             tempF = tempF,

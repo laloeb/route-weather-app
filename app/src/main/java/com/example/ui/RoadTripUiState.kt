@@ -1,7 +1,9 @@
 package com.example.ui
 
+import com.example.domain.AutocompleteField
 import com.example.domain.LatLon
 import com.example.domain.PaceProfileType
+import com.example.domain.PlaceSuggestion
 import com.example.domain.RouteCheckpoint
 import com.example.domain.RouteEvaluation
 import com.example.domain.SmartInsight
@@ -10,6 +12,12 @@ import com.example.domain.StatusBanner
 data class RoadTripUiState(
     val originInput: String = "",
     val destInput: String = "",
+    val selectedOriginCoords: LatLon? = null,
+    val selectedDestCoords: LatLon? = null,
+    val activeAutocompleteField: AutocompleteField = AutocompleteField.NONE,
+    val originSuggestions: List<PlaceSuggestion> = emptyList(),
+    val destSuggestions: List<PlaceSuggestion> = emptyList(),
+    val isSearchingSuggestions: Boolean = false,
     val originName: String = "",
     val destName: String = "",
     val departureEpochMs: Long = System.currentTimeMillis(),
