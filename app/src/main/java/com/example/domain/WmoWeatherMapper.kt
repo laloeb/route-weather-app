@@ -8,6 +8,8 @@ object WmoWeatherMapper {
         val baseRisk: WeatherRisk
     )
 
+    private val LIGHT_SNOW_CODES = setOf(71, 77, 85)
+
     private val table = mapOf(
         0 to BaseWmo("Clear Sky", "☀️", WeatherRisk.CLEAR),
         1 to BaseWmo("Mainly Clear", "🌤️", WeatherRisk.CLEAR),
@@ -44,16 +46,21 @@ object WmoWeatherMapper {
         windGustsMph: Int,
         precipInch: Double,
         tempF: Int,
-        hasRecentNonClearWeather24h: Boolean = false
+        hasRecentNonClearWeather24h: Boolean = false,
+        thresholds: RiskThresholds = RiskThresholds()
     ): WmoInfo {
         val info = table[code] ?: BaseWmo("Mixed Conditions", "🌤️", WeatherRisk.CLEAR)
-        var risk = info.baseRisk
+        var risk = if (code in LIGHT_SNOW_CODES && thresholds.lightSnowIsHazard) {
+            WeatherRisk.HAZARD
+        } else {
+            info.baseRisk
+        }
 
-        if (windGustsMph >= 35 || precipInch >= 0.25) {
+        if (windGustsMph >= thresholds.hazardGustMph || precipInch >= thresholds.hazardPrecipInch) {
             risk = WeatherRisk.HAZARD
         } else if (
             risk == WeatherRisk.CLEAR &&
-            (windGustsMph >= 25 || (tempF <= 32 && hasRecentNonClearWeather24h))
+            (windGustsMph >= thresholds.cautionGustMph || (tempF <= 32 && hasRecentNonClearWeather24h))
         ) {
             risk = WeatherRisk.CAUTION
         }

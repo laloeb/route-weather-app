@@ -6,6 +6,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.SettingsStore
 import com.example.ui.RoadTripScreen
 import com.example.ui.RoadTripViewModel
 import com.example.ui.theme.RoadTripWeatherTheme
@@ -14,7 +17,9 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
 
-    private val viewModel: RoadTripViewModel by viewModels()
+    private val viewModel: RoadTripViewModel by viewModels {
+        RoadTripViewModel.Factory(SettingsStore(applicationContext))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,12 +37,19 @@ class MainActivity : ComponentActivity() {
         osmConfig.osmdroidTileCache = tileCache
 
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
         )
 
         setContent {
-            RoadTripWeatherTheme {
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            RoadTripWeatherTheme(themeMode = state.settings.themeMode) {
                 RoadTripScreen(viewModel = viewModel)
             }
         }

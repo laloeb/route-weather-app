@@ -180,7 +180,7 @@ class RouteWeatherRepository(
             .addQueryParameter("wind_speed_unit", "mph")
             .addQueryParameter("precipitation_unit", "inch")
             .addQueryParameter("timezone", "GMT")
-            .addQueryParameter("past_days", "1")
+            .addQueryParameter("past_days", "2")
             .addQueryParameter("forecast_days", "3")
             .build()
 
@@ -207,6 +207,14 @@ class RouteWeatherRepository(
                 cp.copy(forecast = forecast)
             }
         }
+    }
+
+    fun autocompleteCacheCount(): Int = suggestionCache.size
+
+    fun clearAutocompleteCache(): Int {
+        val count = suggestionCache.size
+        suggestionCache.clear()
+        return count
     }
 
     suspend fun searchPlaceSuggestions(query: String): List<PlaceSuggestion> = withContext(Dispatchers.IO) {

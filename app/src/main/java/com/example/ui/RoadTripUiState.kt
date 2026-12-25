@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.domain.AppSettings
 import com.example.domain.AutocompleteField
 import com.example.domain.LatLon
 import com.example.domain.PaceProfileType
@@ -10,6 +11,11 @@ import com.example.domain.SmartInsight
 import com.example.domain.StatusBanner
 
 data class RoadTripUiState(
+    val settings: AppSettings = AppSettings(),
+    val isSettingsOpen: Boolean = false,
+    val autocompleteCacheCount: Int = 0,
+    val mapTileCacheBytes: Long = 0L,
+    val cacheStatusMessage: String? = null,
     val originInput: String = "",
     val destInput: String = "",
     val selectedOriginCoords: LatLon? = null,

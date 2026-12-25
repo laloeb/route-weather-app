@@ -19,11 +19,14 @@ object RouteMath {
 
     private const val EARTH_RADIUS_METERS = 6_371_000.0
     private const val METERS_PER_MILE = 1_609.344
+    private const val METERS_PER_KM = 1_000.0
     private const val MAX_SHIFT_MINUTES = 1440
     private val CANDIDATE_DELTAS_MIN = listOf(15, 30, 60, 120, 180, 240, 360)
 
-    private val shortTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
-    private val dayTimeFormatter = DateTimeFormatter.ofPattern("EEE h:mm a", Locale.getDefault())
+    private val shortTime12Formatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+    private val shortTime24Formatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+    private val dayTime12Formatter = DateTimeFormatter.ofPattern("EEE h:mm a", Locale.getDefault())
+    private val dayTime24Formatter = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.getDefault())
 
     fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val dLat = Math.toRadians(lat2 - lat1)
@@ -114,7 +117,11 @@ object RouteMath {
         return stopMin
     }
 
-    fun lookupCachedWeather(forecast: HourlyForecast?, targetMs: Long): ResolvedWeather? {
+    fun lookupCachedWeather(
+        forecast: HourlyForecast?,
+        targetMs: Long,
+        thresholds: RiskThresholds = RiskThresholds()
+    ): ResolvedWeather? {
         if (forecast == null || forecast.timesMs.isEmpty()) return null
         val times = forecast.timesMs
         var bestIdx = 0
@@ -136,17 +143,18 @@ object RouteMath {
         val gustsMph = forecast.gustsMph.getOrElse(bestIdx) { 0.0 }.roundToInt()
         val code = forecast.weatherCode.getOrElse(bestIdx) { 0 }
 
-        // Check if there was any precipitation or non-clear weather (codes outside 0..3) in the past 24 hours
-        val lookbackStartMs = targetMs - 86_400_000L
-        var hasRecentNonClearWeather24h = false
-        for (i in times.indices) {
-            val t = times[i]
-            if (t in lookbackStartMs..targetMs) {
-                val pastPrecip = forecast.precipInch.getOrElse(i) { 0.0 }
-                val pastCode = forecast.weatherCode.getOrElse(i) { 0 }
-                if (pastPrecip > 0.0 || pastCode !in 0..3) {
-                    hasRecentNonClearWeather24h = true
-                    break
+        var hasRecentNonClearWeather = false
+        if (thresholds.dryRoadLookbackHours > 0) {
+            val lookbackStartMs = targetMs - thresholds.dryRoadLookbackHours * 3_600_000L
+            for (i in times.indices) {
+                val t = times[i]
+                if (t in lookbackStartMs..targetMs) {
+                    val pastPrecip = forecast.precipInch.getOrElse(i) { 0.0 }
+                    val pastCode = forecast.weatherCode.getOrElse(i) { 0 }
+                    if (pastPrecip > 0.0 || pastCode !in 0..3) {
+                        hasRecentNonClearWeather = true
+                        break
+                    }
                 }
             }
         }
@@ -156,7 +164,8 @@ object RouteMath {
             windGustsMph = gustsMph,
             precipInch = precipInch,
             tempF = tempF,
-            hasRecentNonClearWeather24h = hasRecentNonClearWeather24h
+            hasRecentNonClearWeather24h = hasRecentNonClearWeather,
+            thresholds = thresholds
         )
 
         return ResolvedWeather(
@@ -175,7 +184,8 @@ object RouteMath {
         totalDriveSeconds: Double,
         baseDepartureMs: Long,
         offsetMinutes: Int,
-        pace: PaceConfig
+        pace: PaceConfig,
+        thresholds: RiskThresholds = RiskThresholds()
     ): RouteEvaluation {
         val startMs = baseDepartureMs + offsetMinutes * 60_000L
         var hazardCount = 0
@@ -188,7 +198,7 @@ object RouteMath {
             prevStopMin = cumStopMin
 
             val etaMs = startMs + (cp.driveSeconds * 1000.0).toLong() + cumStopMin * 60_000L
-            val weather = lookupCachedWeather(cp.forecast, etaMs)
+            val weather = lookupCachedWeather(cp.forecast, etaMs, thresholds)
             when (weather?.wmo?.risk) {
                 WeatherRisk.HAZARD -> hazardCount++
                 WeatherRisk.CAUTION -> cautionCount++
@@ -225,7 +235,8 @@ object RouteMath {
         totalDriveSeconds: Double,
         baseDepartureMs: Long,
         currentShiftMin: Int,
-        pace: PaceConfig
+        pace: PaceConfig,
+        thresholds: RiskThresholds = RiskThresholds()
     ): SmartInsight {
         val currentScore = currentEval.hazardCount * 3 + currentEval.cautionCount
         var bestOffset: Int? = null
@@ -240,7 +251,8 @@ object RouteMath {
                 totalDriveSeconds = totalDriveSeconds,
                 baseDepartureMs = baseDepartureMs,
                 offsetMinutes = testOffset,
-                pace = pace
+                pace = pace,
+                thresholds = thresholds
             )
             val score = candidate.hazardCount * 3 + candidate.cautionCount
             if (score < bestScore) {
@@ -299,28 +311,78 @@ object RouteMath {
         return "$sign${formatDuration(shiftMinutes)}"
     }
 
-    fun formatMiles(distanceMeters: Double): String {
-        val miles = (distanceMeters / METERS_PER_MILE).roundToInt()
-        return "${NumberFormat.getIntegerInstance(Locale.getDefault()).format(miles)} mi"
-    }
-
-    fun formatTimeShort(epochMs: Long): String {
-        return Instant.ofEpochMilli(epochMs)
-            .atZone(ZoneId.systemDefault())
-            .format(shortTimeFormatter)
-    }
-
-    fun formatDayTime(epochMs: Long): String {
-        return Instant.ofEpochMilli(epochMs)
-            .atZone(ZoneId.systemDefault())
-            .format(dayTimeFormatter)
-    }
-
-    fun formatPrecipInch(value: Double): String {
-        return if (value == 0.0) {
-            "0\""
-        } else {
-            String.format(Locale.US, "%.2f\"", value).trimEnd('0').trimEnd('.') + "\""
+    fun formatDistance(distanceMeters: Double, unitSystem: UnitSystem = UnitSystem.IMPERIAL): String {
+        val intFmt = NumberFormat.getIntegerInstance(Locale.getDefault())
+        return when (unitSystem) {
+            UnitSystem.IMPERIAL -> "${intFmt.format((distanceMeters / METERS_PER_MILE).roundToInt())} mi"
+            UnitSystem.METRIC -> "${intFmt.format((distanceMeters / METERS_PER_KM).roundToInt())} km"
         }
     }
+
+    fun formatMilestone(distanceMiles: Double, unitSystem: UnitSystem = UnitSystem.IMPERIAL): String {
+        return when (unitSystem) {
+            UnitSystem.IMPERIAL -> "Mile ${distanceMiles.roundToInt()}"
+            UnitSystem.METRIC -> "Km ${(distanceMiles * 1.609344).roundToInt()}"
+        }
+    }
+
+    fun formatTemp(tempF: Int, unitSystem: UnitSystem = UnitSystem.IMPERIAL): String {
+        return when (unitSystem) {
+            UnitSystem.IMPERIAL -> "$tempF°F"
+            UnitSystem.METRIC -> "${fahrenheitToCelsius(tempF)}°C"
+        }
+    }
+
+    fun formatWindSpeed(mph: Int, unitSystem: UnitSystem = UnitSystem.IMPERIAL): String {
+        return when (unitSystem) {
+            UnitSystem.IMPERIAL -> "$mph mph"
+            UnitSystem.METRIC -> "${mphToKmh(mph)} km/h"
+        }
+    }
+
+    fun formatPrecipInch(value: Double, unitSystem: UnitSystem = UnitSystem.IMPERIAL): String {
+        return when (unitSystem) {
+            UnitSystem.IMPERIAL -> {
+                if (value == 0.0) "0\""
+                else String.format(Locale.US, "%.2f\"", value).trimEnd('0').trimEnd('.') + "\""
+            }
+            UnitSystem.METRIC -> {
+                val mm = inchToMm(value)
+                if (mm == 0.0) "0 mm"
+                else String.format(Locale.US, "%.1f mm", mm).replace(".0 mm", " mm")
+            }
+        }
+    }
+
+    fun formatTimeShort(epochMs: Long, timeFormat: TimeFormat = TimeFormat.TWELVE_HOUR): String {
+        val formatter = if (timeFormat == TimeFormat.TWENTY_FOUR_HOUR) {
+            shortTime24Formatter
+        } else {
+            shortTime12Formatter
+        }
+        return Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(formatter)
+    }
+
+    fun formatDayTime(epochMs: Long, timeFormat: TimeFormat = TimeFormat.TWELVE_HOUR): String {
+        val formatter = if (timeFormat == TimeFormat.TWENTY_FOUR_HOUR) {
+            dayTime24Formatter
+        } else {
+            dayTime12Formatter
+        }
+        return Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()).format(formatter)
+    }
+
+    fun formatBytes(bytes: Long): String {
+        return when {
+            bytes <= 0L -> "0 KB"
+            bytes < 1024L * 1024L -> "${max(1L, bytes / 1024L)} KB"
+            else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+        }
+    }
+
+    fun fahrenheitToCelsius(tempF: Int): Int = ((tempF - 32) * 5.0 / 9.0).roundToInt()
+
+    fun mphToKmh(mph: Int): Int = (mph * 1.609344).roundToInt()
+
+    fun inchToMm(inch: Double): Double = ((inch * 25.4) * 10.0).roundToInt() / 10.0
 }

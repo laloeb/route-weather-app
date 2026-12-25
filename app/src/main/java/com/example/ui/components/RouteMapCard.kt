@@ -9,7 +9,6 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.view.MotionEvent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -59,18 +58,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.domain.EvaluatedCheckpoint
 import com.example.domain.RouteMath
+import com.example.domain.TimeFormat
+import com.example.domain.UnitSystem
 import com.example.domain.WeatherRisk
 import com.example.ui.RoadTripUiState
-import com.example.ui.theme.Amber400
-import com.example.ui.theme.Emerald400
-import com.example.ui.theme.Rose500
-import com.example.ui.theme.Slate300
-import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate800
-import com.example.ui.theme.Slate900
-import com.example.ui.theme.Slate950
-import com.example.ui.theme.White
+import com.example.ui.theme.RoadTripTheme
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -88,12 +80,33 @@ fun RouteMapCard(
     mapHeightDp: Int = 380,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
+    val isDark = colors.isDark
+    val markerBorderHex = colors.mapMarkerBorderHex
+    val polylineHex = colors.polylineColorHex
+
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnMarkerClick by rememberUpdatedState(onMarkerClick)
 
     var lastFittedNonce by remember { mutableIntStateOf(0) }
     var lastPannedNonce by remember { mutableIntStateOf(0) }
+
+    val darkTileFilter = remember {
+        val satMatrix = ColorMatrix().apply { setSaturation(0.85f) }
+        val contrast = 1.06f
+        val brightnessOffset = -18f
+        val bcMatrix = ColorMatrix(
+            floatArrayOf(
+                contrast, 0f, 0f, 0f, brightnessOffset,
+                0f, contrast, 0f, 0f, brightnessOffset,
+                0f, 0f, contrast, 0f, brightnessOffset,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        satMatrix.postConcat(bcMatrix)
+        ColorMatrixColorFilter(satMatrix)
+    }
 
     val mapView = remember {
         MapView(context).apply {
@@ -103,21 +116,6 @@ fun RouteMapCard(
             maxZoomLevel = 18.0
             controller.setZoom(4.2)
             controller.setCenter(GeoPoint(39.8283, -98.5795))
-
-            // Subtle dark-mode slate-blue harmony filter matching web CSS
-            val satMatrix = ColorMatrix().apply { setSaturation(0.85f) }
-            val contrast = 1.06f
-            val brightnessOffset = -18f
-            val bcMatrix = ColorMatrix(
-                floatArrayOf(
-                    contrast, 0f, 0f, 0f, brightnessOffset,
-                    0f, contrast, 0f, 0f, brightnessOffset,
-                    0f, 0f, contrast, 0f, brightnessOffset,
-                    0f, 0f, 0f, 1f, 0f
-                )
-            )
-            satMatrix.postConcat(bcMatrix)
-            overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(satMatrix))
 
             setOnTouchListener { v, event ->
                 when (event.actionMasked) {
@@ -181,12 +179,12 @@ fun RouteMapCard(
     }
 
     Surface(
-        color = Slate900.copy(alpha = 0.85f),
+        color = colors.surfaceTranslucent,
         shape = RoundedCornerShape(18.dp),
         tonalElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, Slate800, RoundedCornerShape(18.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
     ) {
         Column {
@@ -206,13 +204,13 @@ fun RouteMapCard(
                     Text(
                         text = stringResource(R.string.map_title),
                         style = MaterialTheme.typography.titleSmall,
-                        color = White
+                        color = colors.textPrimary
                     )
                     if (state.checkpoints.isNotEmpty()) {
                         Text(
                             text = "(${state.checkpoints.size})",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Slate400
+                            color = colors.textMuted
                         )
                     }
                 }
@@ -220,34 +218,39 @@ fun RouteMapCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    LegendDot(Emerald400, stringResource(R.string.legend_clear))
-                    LegendDot(Amber400, stringResource(R.string.legend_caution))
-                    LegendDot(Rose500, stringResource(R.string.legend_hazard))
+                    LegendDot(colors.clearDot, stringResource(R.string.legend_clear))
+                    LegendDot(colors.cautionDot, stringResource(R.string.legend_caution))
+                    LegendDot(colors.hazardDot, stringResource(R.string.legend_hazard))
                 }
             }
-            HorizontalDivider(color = Slate800)
+            HorizontalDivider(color = colors.border)
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(mapHeightDp.dp)
-                    .background(Slate950)
+                    .background(colors.surfaceInput)
                     .testTag("route_map_container")
             ) {
                 AndroidView(
                     factory = { mapView },
                     update = { map ->
+                        // Switch tile brightness filter based on active Light/Dark theme
+                        map.overlayManager.tilesOverlay.setColorFilter(
+                            if (isDark) darkTileFilter else null
+                        )
+
                         map.overlays.clear()
 
                         // Draw route polyline
                         if (state.routePoints.size >= 2) {
                             val polyline = Polyline(map).apply {
                                 setPoints(state.routePoints.map { GeoPoint(it.lat, it.lon) })
-                                outlinePaint.color = AndroidColor.parseColor("#38BDF8")
+                                outlinePaint.color = AndroidColor.parseColor(polylineHex)
                                 outlinePaint.strokeWidth = 10f
                                 outlinePaint.strokeCap = Paint.Cap.ROUND
                                 outlinePaint.strokeJoin = Paint.Join.ROUND
-                                outlinePaint.alpha = 220
+                                outlinePaint.alpha = 225
                             }
                             map.overlays.add(polyline)
                         }
@@ -260,8 +263,8 @@ fun RouteMapCard(
                             val isSelected = idx == state.selectedCheckpointIdx
                             val riskColorHex = when (cp.weather?.wmo?.risk) {
                                 WeatherRisk.HAZARD -> "#F43F5E"
-                                WeatherRisk.CAUTION -> "#FBBF24"
-                                else -> "#34D399"
+                                WeatherRisk.CAUTION -> if (isDark) "#FBBF24" else "#F59E0B"
+                                else -> if (isDark) "#34D399" else "#10B981"
                             }
                             val radiusDp = when {
                                 isSelected -> 11f
@@ -270,6 +273,8 @@ fun RouteMapCard(
                             }
                             val markerBitmap = createCircleMarkerBitmap(
                                 fillHex = riskColorHex,
+                                borderHex = markerBorderHex,
+                                haloHex = polylineHex,
                                 radiusPx = radiusDp * density,
                                 borderPx = 2.5f * density,
                                 selected = isSelected,
@@ -293,7 +298,7 @@ fun RouteMapCard(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Styled dark slate-900 popup card matching Leaflet popup
+                // Theme-aware popup card matching Leaflet popup
                 androidx.compose.animation.AnimatedVisibility(
                     visible = selectedCp != null,
                     enter = fadeIn(),
@@ -304,14 +309,18 @@ fun RouteMapCard(
                 ) {
                     if (selectedCp != null) {
                         val lastIdx = (state.evaluation?.checkpoints?.lastIndex ?: 0)
+                        val unitSystem = state.settings.unitSystem
+                        val timeFormat = state.settings.timeFormat
                         val title = when (selectedCp.index) {
                             0 -> "Start: ${state.originName}"
                             lastIdx -> "Finish: ${state.destName}"
-                            else -> "Mile ${selectedCp.distanceMiles.roundToInt()}"
+                            else -> RouteMath.formatMilestone(selectedCp.distanceMiles, unitSystem)
                         }
                         MapCheckpointPopup(
                             title = title,
                             checkpoint = selectedCp,
+                            unitSystem = unitSystem,
+                            timeFormat = timeFormat,
                             onDismiss = onDismissPopup
                         )
                     }
@@ -323,6 +332,7 @@ fun RouteMapCard(
 
 @Composable
 private fun LegendDot(color: Color, label: String) {
+    val colors = RoadTripTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
@@ -334,7 +344,7 @@ private fun LegendDot(color: Color, label: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Slate300
+            color = colors.textSecondary
         )
     }
 }
@@ -343,16 +353,19 @@ private fun LegendDot(color: Color, label: String) {
 private fun MapCheckpointPopup(
     title: String,
     checkpoint: EvaluatedCheckpoint,
+    unitSystem: UnitSystem,
+    timeFormat: TimeFormat,
     onDismiss: () -> Unit
 ) {
+    val colors = RoadTripTheme.colors
     val weather = checkpoint.weather
     Row(
         verticalAlignment = Alignment.Top,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Slate900.copy(alpha = 0.96f))
-            .border(1.dp, Slate700, RoundedCornerShape(12.dp))
+            .background(colors.surface.copy(alpha = 0.96f))
+            .border(1.dp, colors.borderStrong, RoundedCornerShape(12.dp))
             .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)
             .testTag("map_checkpoint_popup")
     ) {
@@ -363,12 +376,12 @@ private fun MapCheckpointPopup(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = White
+                color = colors.textPrimary
             )
             Text(
-                text = "ETA: ${RouteMath.formatDayTime(checkpoint.etaMs)}",
+                text = "ETA: ${RouteMath.formatDayTime(checkpoint.etaMs, timeFormat)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = Slate400
+                color = colors.textMuted
             )
             if (weather != null) {
                 Row(
@@ -378,15 +391,15 @@ private fun MapCheckpointPopup(
                 ) {
                     Text(text = weather.wmo.emoji, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        text = "${weather.tempF}°F · ${weather.wmo.label}",
+                        text = "${RouteMath.formatTemp(weather.tempF, unitSystem)} · ${weather.wmo.label}",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = White
+                        color = colors.textPrimary
                     )
                 }
                 Text(
-                    text = "Rain: ${weather.precipProb}% (${RouteMath.formatPrecipInch(weather.precipInch)}) · Gusts: ${weather.gustsMph} mph",
+                    text = "Rain: ${weather.precipProb}% (${RouteMath.formatPrecipInch(weather.precipInch, unitSystem)}) · Gusts: ${RouteMath.formatWindSpeed(weather.gustsMph, unitSystem)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Slate300
+                    color = colors.textSecondary
                 )
             }
         }
@@ -397,7 +410,7 @@ private fun MapCheckpointPopup(
             Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.cd_close_popup),
-                tint = Slate400,
+                tint = colors.textMuted,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -406,6 +419,8 @@ private fun MapCheckpointPopup(
 
 private fun createCircleMarkerBitmap(
     fillHex: String,
+    borderHex: String,
+    haloHex: String,
     radiusPx: Float,
     borderPx: Float,
     selected: Boolean,
@@ -420,7 +435,7 @@ private fun createCircleMarkerBitmap(
 
     if (selected) {
         val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = AndroidColor.parseColor("#38BDF8")
+            color = AndroidColor.parseColor(haloHex)
             alpha = 115
             style = Paint.Style.FILL
         }
@@ -428,7 +443,7 @@ private fun createCircleMarkerBitmap(
     }
 
     val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.parseColor("#0F172A")
+        color = AndroidColor.parseColor(borderHex)
         style = Paint.Style.FILL
     }
     canvas.drawCircle(center, center, radiusPx + borderPx, borderPaint)

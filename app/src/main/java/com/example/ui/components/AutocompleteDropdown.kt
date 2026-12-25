@@ -32,12 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.PlaceSuggestion
-import com.example.ui.theme.Sky400
-import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate800
-import com.example.ui.theme.Slate900
-import com.example.ui.theme.White
+import com.example.ui.theme.RoadTripTheme
 
 @Composable
 fun AutocompleteDropdown(
@@ -47,6 +42,8 @@ fun AutocompleteDropdown(
     onSelect: (PlaceSuggestion) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
+
     AnimatedVisibility(
         visible = visible && suggestions.isNotEmpty(),
         enter = expandVertically() + fadeIn(),
@@ -58,8 +55,8 @@ fun AutocompleteDropdown(
                 .fillMaxWidth()
                 .padding(top = 6.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Slate900)
-                .border(1.dp, Slate700, RoundedCornerShape(12.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.borderStrong, RoundedCornerShape(12.dp))
                 .testTag("${tagPrefix}_dropdown")
         ) {
             suggestions.forEachIndexed { index, suggestion ->
@@ -75,7 +72,7 @@ fun AutocompleteDropdown(
                     Icon(
                         imageVector = Icons.Rounded.LocationOn,
                         contentDescription = null,
-                        tint = Sky400,
+                        tint = colors.accent,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -85,7 +82,7 @@ fun AutocompleteDropdown(
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = White,
+                            color = colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -93,7 +90,7 @@ fun AutocompleteDropdown(
                             Text(
                                 text = suggestion.secondaryText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Slate400,
+                                color = colors.textMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -101,7 +98,7 @@ fun AutocompleteDropdown(
                     }
                 }
                 if (index < suggestions.lastIndex) {
-                    HorizontalDivider(color = Slate800, thickness = 1.dp)
+                    HorizontalDivider(color = colors.border, thickness = 1.dp)
                 }
             }
         }

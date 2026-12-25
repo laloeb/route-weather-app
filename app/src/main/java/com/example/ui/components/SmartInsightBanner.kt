@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,13 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.example.domain.InsightKind
 import com.example.domain.RouteMath
 import com.example.domain.SmartInsight
-import com.example.ui.theme.Amber500
-import com.example.ui.theme.Emerald500
-import com.example.ui.theme.Sky400
-import com.example.ui.theme.Sky500
-import com.example.ui.theme.Slate300
-import com.example.ui.theme.Slate950
-import com.example.ui.theme.White
+import com.example.ui.theme.RoadTripTheme
 
 @Composable
 fun SmartInsightBanner(
@@ -41,10 +35,11 @@ fun SmartInsightBanner(
     onApplyShift: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
     val (bgColor, borderColor) = when (insight.kind) {
-        InsightKind.CLEAR_WINDOW -> Emerald500.copy(alpha = 0.12f) to Emerald500.copy(alpha = 0.35f)
-        InsightKind.WAIT_IT_OUT -> Sky500.copy(alpha = 0.12f) to Sky500.copy(alpha = 0.42f)
-        InsightKind.BEST_BET -> Amber500.copy(alpha = 0.12f) to Amber500.copy(alpha = 0.35f)
+        InsightKind.CLEAR_WINDOW -> colors.clearBg to colors.clearBorder
+        InsightKind.WAIT_IT_OUT -> colors.infoBg to colors.infoBorder
+        InsightKind.BEST_BET -> colors.cautionBg to colors.cautionBorder
     }
 
     Column(
@@ -70,13 +65,13 @@ fun SmartInsightBanner(
                 Text(
                     text = insight.title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = White
+                    color = colors.textPrimary
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = insight.message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Slate300
+                    color = colors.textSecondary
                 )
             }
         }
@@ -87,7 +82,7 @@ fun SmartInsightBanner(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Sky400)
+                    .background(colors.accent)
                     .clickable(onClick = onApplyShift)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .testTag("apply_insight_shift_button")
@@ -95,7 +90,7 @@ fun SmartInsightBanner(
                 Text(
                     text = "Shift +${RouteMath.formatDuration(insight.waitDeltaMin)}",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Slate950
+                    color = colors.accentOnSolid
                 )
             }
         }

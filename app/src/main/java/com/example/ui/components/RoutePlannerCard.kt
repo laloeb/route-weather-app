@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,18 +53,8 @@ import com.example.domain.RouteMath
 import com.example.domain.SampleRoute
 import com.example.ui.RoadTripUiState
 import com.example.ui.theme.Indigo500
-import com.example.ui.theme.Sky200
-import com.example.ui.theme.Sky300
-import com.example.ui.theme.Sky400
+import com.example.ui.theme.RoadTripTheme
 import com.example.ui.theme.Sky500
-import com.example.ui.theme.Slate200
-import com.example.ui.theme.Slate300
-import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate800
-import com.example.ui.theme.Slate900
-import com.example.ui.theme.Slate950
 import com.example.ui.theme.White
 
 @Composable
@@ -85,13 +75,15 @@ fun RoutePlannerCard(
     onPlanTripClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
+
     Surface(
-        color = Slate900.copy(alpha = 0.85f),
+        color = colors.surfaceTranslucent,
         shape = RoundedCornerShape(18.dp),
         tonalElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, Slate800, RoundedCornerShape(18.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -105,7 +97,7 @@ fun RoutePlannerCard(
                         letterSpacing = 0.8.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Slate300
+                    color = colors.textSecondary
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -134,7 +126,7 @@ fun RoutePlannerCard(
                     Text(
                         text = stringResource(R.string.label_starting_point),
                         style = MaterialTheme.typography.labelSmall,
-                        color = Slate400
+                        color = colors.textMuted
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -151,14 +143,14 @@ fun RoutePlannerCard(
                         Icon(
                             imageVector = Icons.Rounded.MyLocation,
                             contentDescription = stringResource(R.string.action_use_gps),
-                            tint = Sky400,
+                            tint = colors.accent,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = stringResource(R.string.action_use_gps),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Sky400
+                            color = colors.accent
                         )
                     }
                 }
@@ -169,7 +161,7 @@ fun RoutePlannerCard(
                     placeholder = {
                         Text(
                             stringResource(R.string.hint_origin),
-                            color = Slate500,
+                            color = colors.textFaint,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
@@ -179,7 +171,7 @@ fun RoutePlannerCard(
                     ) {
                         {
                             CircularProgressIndicator(
-                                color = Sky400,
+                                color = colors.accent,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -191,7 +183,7 @@ fun RoutePlannerCard(
                     shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { onDismissAutocomplete() }),
-                    colors = darkInputColors(),
+                    colors = themedInputColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("origin_input")
@@ -222,13 +214,13 @@ fun RoutePlannerCard(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(CircleShape)
-                                .background(Slate800)
-                                .border(1.dp, Slate700, CircleShape)
+                                .background(colors.surfaceElevated)
+                                .border(1.dp, colors.borderStrong, CircleShape)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SwapVert,
                                 contentDescription = stringResource(R.string.cd_swap_endpoints),
-                                tint = Slate200,
+                                tint = colors.textSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -238,7 +230,7 @@ fun RoutePlannerCard(
                 Text(
                     text = stringResource(R.string.label_destination),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Slate400,
+                    color = colors.textMuted,
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
                 OutlinedTextField(
@@ -247,7 +239,7 @@ fun RoutePlannerCard(
                     placeholder = {
                         Text(
                             stringResource(R.string.hint_dest),
-                            color = Slate500,
+                            color = colors.textFaint,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
@@ -257,7 +249,7 @@ fun RoutePlannerCard(
                     ) {
                         {
                             CircularProgressIndicator(
-                                color = Sky400,
+                                color = colors.accent,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -274,7 +266,7 @@ fun RoutePlannerCard(
                             onPlanTripClick()
                         }
                     ),
-                    colors = darkInputColors(),
+                    colors = themedInputColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("destination_input")
@@ -295,7 +287,7 @@ fun RoutePlannerCard(
                 Text(
                     text = stringResource(R.string.label_planned_departure),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Slate400
+                    color = colors.textMuted
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -304,8 +296,8 @@ fun RoutePlannerCard(
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Slate950)
-                        .border(1.dp, Slate700.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+                        .background(colors.surfaceInput)
+                        .border(1.dp, colors.borderStrong.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
                         .clickable(onClick = {
                             onDismissAutocomplete()
                             onDepartureClick()
@@ -314,20 +306,20 @@ fun RoutePlannerCard(
                         .testTag("departure_picker_button")
                 ) {
                     Text(
-                        text = RouteMath.formatDayTime(state.departureEpochMs),
+                        text = RouteMath.formatDayTime(state.departureEpochMs, state.settings.timeFormat),
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = White
+                        color = colors.textPrimary
                     )
                     Icon(
                         imageVector = Icons.Rounded.CalendarMonth,
                         contentDescription = stringResource(R.string.cd_pick_departure),
-                        tint = Sky400,
+                        tint = colors.accent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            HorizontalDivider(color = Slate800.copy(alpha = 0.8f))
+            HorizontalDivider(color = colors.border.copy(alpha = 0.8f))
 
             // 2. Pit-Stop Pace Profile
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -342,12 +334,12 @@ fun RoutePlannerCard(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.6.sp
                         ),
-                        color = Slate300
+                        color = colors.textSecondary
                     )
                     Text(
                         text = state.paceProfile.hint,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Slate400,
+                        color = colors.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -415,8 +407,8 @@ fun RoutePlannerCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Slate950.copy(alpha = 0.75f))
-                            .border(1.dp, Slate800, RoundedCornerShape(12.dp))
+                            .background(colors.surfaceInput)
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
                             .padding(10.dp)
                     ) {
                         CustomPaceField(
@@ -496,13 +488,14 @@ private fun SampleRouteChip(
     tag: String,
     onClick: () -> Unit
 ) {
+    val colors = RoadTripTheme.colors
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(Slate800)
-            .border(1.dp, Slate700.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+            .background(colors.surfaceElevated)
+            .border(1.dp, colors.borderStrong.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(tag)
@@ -510,7 +503,7 @@ private fun SampleRouteChip(
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            color = Sky300
+            color = colors.accentText
         )
     }
 }
@@ -522,9 +515,11 @@ private fun PaceProfileButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = if (selected) Sky500.copy(alpha = 0.16f) else Slate950
-    val borderColor = if (selected) Sky500 else Slate700
-    val subColor = if (selected) Sky300.copy(alpha = 0.85f) else Slate400
+    val colors = RoadTripTheme.colors
+    val bgColor = if (selected) colors.accentContainer else colors.surfaceInput
+    val borderColor = if (selected) colors.accentBorder else colors.borderStrong
+    val titleColor = if (selected) colors.accentSubtext else colors.textPrimary
+    val subColor = if (selected) colors.accentText else colors.textMuted
 
     Column(
         modifier = modifier
@@ -539,7 +534,7 @@ private fun PaceProfileButton(
         Text(
             text = "${profile.emoji} ${profile.displayTitle}",
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = if (selected) Sky200 else White,
+            color = titleColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -563,6 +558,7 @@ private fun CustomPaceField(
     tag: String,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier
@@ -570,7 +566,7 @@ private fun CustomPaceField(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Slate400,
+            color = colors.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -580,15 +576,15 @@ private fun CustomPaceField(
             singleLine = true,
             shape = RoundedCornerShape(8.dp),
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            textStyle = MaterialTheme.typography.bodySmall.copy(color = White),
+            textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Slate900,
-                unfocusedContainerColor = Slate900,
-                focusedBorderColor = Sky500,
-                unfocusedBorderColor = Slate700,
-                focusedTextColor = White,
-                unfocusedTextColor = White,
-                cursorColor = Sky400
+                focusedContainerColor = colors.surface,
+                unfocusedContainerColor = colors.surface,
+                focusedBorderColor = colors.accentBorder,
+                unfocusedBorderColor = colors.borderStrong,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary,
+                cursorColor = colors.accent
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -598,12 +594,14 @@ private fun CustomPaceField(
 }
 
 @Composable
-private fun darkInputColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = Slate950,
-    unfocusedContainerColor = Slate950,
-    focusedBorderColor = Sky500,
-    unfocusedBorderColor = Slate700.copy(alpha = 0.9f),
-    focusedTextColor = White,
-    unfocusedTextColor = White,
-    cursorColor = Sky400
-)
+private fun themedInputColors() = RoadTripTheme.colors.let { colors ->
+    OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = colors.surfaceInput,
+        unfocusedContainerColor = colors.surfaceInput,
+        focusedBorderColor = colors.accentBorder,
+        unfocusedBorderColor = colors.borderStrong.copy(alpha = 0.9f),
+        focusedTextColor = colors.textPrimary,
+        unfocusedTextColor = colors.textPrimary,
+        cursorColor = colors.accent
+    )
+}

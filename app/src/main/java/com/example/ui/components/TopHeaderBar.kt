@@ -18,8 +18,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,27 +30,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.Emerald400
 import com.example.ui.theme.Indigo600
+import com.example.ui.theme.RoadTripTheme
 import com.example.ui.theme.Sky500
-import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate800
-import com.example.ui.theme.Slate900
-import com.example.ui.theme.Slate950
 import com.example.ui.theme.White
 
 @Composable
 fun TopHeaderBar(
     showLiveApiBadge: Boolean,
+    onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
+
     Surface(
-        color = Slate950.copy(alpha = 0.94f),
+        color = colors.headerBg,
         modifier = modifier.fillMaxWidth()
     ) {
         Column {
@@ -58,7 +60,7 @@ fun TopHeaderBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -89,46 +91,60 @@ fun TopHeaderBar(
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = White,
+                            color = colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = stringResource(R.string.app_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Slate400,
+                            color = colors.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                if (showLiveApiBadge) {
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Slate900.copy(alpha = 0.9f))
-                            .border(1.dp, Slate800, CircleShape)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Box(
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showLiveApiBadge) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .size(8.dp)
                                 .clip(CircleShape)
-                                .background(Emerald400)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.badge_live_apis),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Slate400
+                                .background(colors.surface)
+                                .border(1.dp, colors.border, CircleShape)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.clearDot)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.badge_live_apis),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onSettingsClick,
+                        modifier = Modifier.testTag("open_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.cd_open_settings),
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
             }
-            HorizontalDivider(color = Slate800.copy(alpha = 0.8f), thickness = 1.dp)
+            HorizontalDivider(color = colors.border.copy(alpha = 0.85f), thickness = 1.dp)
         }
     }
 }

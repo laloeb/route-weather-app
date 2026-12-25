@@ -25,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -32,15 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.BannerType
 import com.example.domain.StatusBanner
-import com.example.ui.theme.Emerald400
-import com.example.ui.theme.Emerald500
-import com.example.ui.theme.Rose200
-import com.example.ui.theme.Rose400
-import com.example.ui.theme.Rose500
-import com.example.ui.theme.Sky200
-import com.example.ui.theme.Sky400
-import com.example.ui.theme.Sky500
-import com.example.ui.theme.Slate400
+import com.example.ui.theme.RoadTripTheme
 
 @Composable
 fun StatusBannerCard(
@@ -48,6 +42,8 @@ fun StatusBannerCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
+
     AnimatedVisibility(
         visible = banner != null,
         enter = fadeIn(),
@@ -57,24 +53,24 @@ fun StatusBannerCard(
         if (banner != null) {
             val (bgColor, borderColor, textColor, iconTint, icon) = when (banner.type) {
                 BannerType.INFO -> BannerStyle(
-                    Sky500.copy(alpha = 0.12f),
-                    Sky500.copy(alpha = 0.35f),
-                    Sky200,
-                    Sky400,
+                    colors.infoBg,
+                    colors.infoBorder,
+                    colors.infoText,
+                    colors.accent,
                     Icons.Rounded.Info
                 )
                 BannerType.ERROR -> BannerStyle(
-                    Rose500.copy(alpha = 0.12f),
-                    Rose500.copy(alpha = 0.45f),
-                    Rose200,
-                    Rose400,
+                    colors.hazardBg,
+                    colors.hazardBorder,
+                    colors.hazardText,
+                    colors.hazardText,
                     Icons.Rounded.WarningAmber
                 )
                 BannerType.SUCCESS -> BannerStyle(
-                    Emerald500.copy(alpha = 0.12f),
-                    Emerald500.copy(alpha = 0.35f),
-                    Emerald400,
-                    Emerald400,
+                    colors.clearBg,
+                    colors.clearBorder,
+                    colors.clearText,
+                    colors.clearText,
                     Icons.Rounded.CheckCircle
                 )
             }
@@ -109,7 +105,7 @@ fun StatusBannerCard(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.cd_close_banner),
-                        tint = Slate400,
+                        tint = colors.textMuted,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -119,9 +115,9 @@ fun StatusBannerCard(
 }
 
 private data class BannerStyle(
-    val bg: androidx.compose.ui.graphics.Color,
-    val border: androidx.compose.ui.graphics.Color,
-    val text: androidx.compose.ui.graphics.Color,
-    val iconTint: androidx.compose.ui.graphics.Color,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector
+    val bg: Color,
+    val border: Color,
+    val text: Color,
+    val iconTint: Color,
+    val icon: ImageVector
 )

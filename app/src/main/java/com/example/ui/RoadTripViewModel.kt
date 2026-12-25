@@ -1,17 +1,26 @@
 package com.example.ui
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.RouteWeatherRepository
+import com.example.data.SettingsStore
+import com.example.domain.AppSettings
 import com.example.domain.AutocompleteField
 import com.example.domain.BannerType
 import com.example.domain.LatLon
 import com.example.domain.PaceConfig
 import com.example.domain.PaceProfileType
 import com.example.domain.PlaceSuggestion
+import com.example.domain.RiskThresholds
 import com.example.domain.RouteMath
 import com.example.domain.SampleRoute
 import com.example.domain.StatusBanner
+import com.example.domain.ThemeMode
+import com.example.domain.TimeFormat
+import com.example.domain.UnitSystem
+import com.example.domain.VehicleMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -21,19 +30,221 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 class RoadTripViewModel(
-    private val repository: RouteWeatherRepository = RouteWeatherRepository()
+    private val repository: RouteWeatherRepository = RouteWeatherRepository(),
+    private val settingsStore: SettingsStore? = null
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(RoadTripUiState())
+    private val initialSettings = settingsStore?.loadSettings() ?: AppSettings()
+
+    private val _uiState = MutableStateFlow(
+        RoadTripUiState(
+            settings = initialSettings,
+            paceProfile = initialSettings.defaultPaceProfile,
+            customFreqHrsText = initialSettings.defaultCustomFreqHrs,
+            customStopMinText = initialSettings.defaultCustomStopMin,
+            customMealMinText = initialSettings.defaultCustomMealMin
+        )
+    )
     val uiState: StateFlow<RoadTripUiState> = _uiState.asStateFlow()
 
     private var suggestionJob: Job? = null
     private val coordRegex = Regex("^(-?\\d+(\\.\\d+)?)\\s*,\\s*(-?\\d+(\\.\\d+)?)$")
+
+    class Factory(private val settingsStore: SettingsStore) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return RoadTripViewModel(settingsStore = settingsStore) as T
+        }
+    }
+
+    // =========================================================================
+    // Settings & Cache Controls
+    // =========================================================================
+
+    fun openSettings() {
+        dismissAutocomplete()
+        _uiState.update { it.copy(isSettingsOpen = true, cacheStatusMessage = null) }
+        refreshCacheStats()
+    }
+
+    fun closeSettings() {
+        _uiState.update { it.copy(isSettingsOpen = false, cacheStatusMessage = null) }
+    }
+
+    fun refreshCacheStats() {
+        viewModelScope.launch {
+            val searchCount = repository.autocompleteCacheCount()
+            val tileBytes = withContext(Dispatchers.IO) {
+                settingsStore?.getMapTileCacheBytes() ?: 0L
+            }
+            _uiState.update {
+                it.copy(
+                    autocompleteCacheCount = searchCount,
+                    mapTileCacheBytes = tileBytes
+                )
+            }
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        updateSettings { it.copy(themeMode = mode) }
+    }
+
+    fun setUnitSystem(unitSystem: UnitSystem) {
+        updateSettings { it.copy(unitSystem = unitSystem) }
+    }
+
+    fun setTimeFormat(timeFormat: TimeFormat) {
+        updateSettings { it.copy(timeFormat = timeFormat) }
+    }
+
+    fun setVehicleMode(mode: VehicleMode) {
+        updateSettings(recalculate = true) { current ->
+            val updatedThresholds = when (mode) {
+                VehicleMode.STANDARD -> current.riskThresholds.copy(
+                    vehicleMode = VehicleMode.STANDARD,
+                    cautionGustMph = VehicleMode.STANDARD.cautionGustMph,
+                    hazardGustMph = VehicleMode.STANDARD.hazardGustMph,
+                    hazardPrecipInch = VehicleMode.STANDARD.hazardPrecipInch
+                )
+                VehicleMode.HIGH_PROFILE -> current.riskThresholds.copy(
+                    vehicleMode = VehicleMode.HIGH_PROFILE,
+                    cautionGustMph = VehicleMode.HIGH_PROFILE.cautionGustMph,
+                    hazardGustMph = VehicleMode.HIGH_PROFILE.hazardGustMph,
+                    hazardPrecipInch = VehicleMode.HIGH_PROFILE.hazardPrecipInch
+                )
+                VehicleMode.CUSTOM -> current.riskThresholds.copy(
+                    vehicleMode = VehicleMode.CUSTOM
+                )
+            }
+            current.copy(riskThresholds = updatedThresholds)
+        }
+    }
+
+    fun setCautionGustMph(rawMph: Int) {
+        updateSettings(recalculate = true) { current ->
+            val clamped = rawMph.coerceIn(10, 60)
+            val hazard = max(current.riskThresholds.hazardGustMph, clamped + 5).coerceAtMost(80)
+            current.copy(
+                riskThresholds = current.riskThresholds.copy(
+                    vehicleMode = VehicleMode.CUSTOM,
+                    cautionGustMph = clamped,
+                    hazardGustMph = hazard
+                )
+            )
+        }
+    }
+
+    fun setHazardGustMph(rawMph: Int) {
+        updateSettings(recalculate = true) { current ->
+            val minHazard = (current.riskThresholds.cautionGustMph + 5).coerceAtMost(80)
+            val clamped = rawMph.coerceIn(minHazard, 80)
+            current.copy(
+                riskThresholds = current.riskThresholds.copy(
+                    vehicleMode = VehicleMode.CUSTOM,
+                    hazardGustMph = clamped
+                )
+            )
+        }
+    }
+
+    fun setHazardPrecipInch(rawInch: Double) {
+        val rounded = ((rawInch * 20.0).roundToInt() / 20.0).coerceIn(0.05, 1.0)
+        updateSettings(recalculate = true) { current ->
+            current.copy(
+                riskThresholds = current.riskThresholds.copy(
+                    vehicleMode = VehicleMode.CUSTOM,
+                    hazardPrecipInch = rounded
+                )
+            )
+        }
+    }
+
+    fun setLightSnowIsHazard(isHazard: Boolean) {
+        updateSettings(recalculate = true) { current ->
+            current.copy(
+                riskThresholds = current.riskThresholds.copy(lightSnowIsHazard = isHazard)
+            )
+        }
+    }
+
+    fun setDryRoadLookbackHours(hours: Int) {
+        updateSettings(recalculate = true) { current ->
+            current.copy(
+                riskThresholds = current.riskThresholds.copy(dryRoadLookbackHours = hours.coerceIn(0, 48))
+            )
+        }
+    }
+
+    fun setDefaultPaceProfile(profile: PaceProfileType) {
+        updateSettings { it.copy(defaultPaceProfile = profile) }
+    }
+
+    fun setDefaultCustomFreqHrs(value: String) {
+        updateSettings { it.copy(defaultCustomFreqHrs = value) }
+    }
+
+    fun setDefaultCustomStopMin(value: String) {
+        updateSettings { it.copy(defaultCustomStopMin = value) }
+    }
+
+    fun setDefaultCustomMealMin(value: String) {
+        updateSettings { it.copy(defaultCustomMealMin = value) }
+    }
+
+    fun clearAutocompleteCache() {
+        val cleared = repository.clearAutocompleteCache()
+        _uiState.update {
+            it.copy(
+                autocompleteCacheCount = 0,
+                cacheStatusMessage = if (cleared == 1) {
+                    "Cleared 1 cached search."
+                } else {
+                    "Cleared $cleared cached searches."
+                }
+            )
+        }
+    }
+
+    fun clearMapTileCache() {
+        viewModelScope.launch {
+            val freedBytes = withContext(Dispatchers.IO) {
+                settingsStore?.clearMapTileCache() ?: 0L
+            }
+            val remainingBytes = withContext(Dispatchers.IO) {
+                settingsStore?.getMapTileCacheBytes() ?: 0L
+            }
+            _uiState.update {
+                it.copy(
+                    mapTileCacheBytes = remainingBytes,
+                    cacheStatusMessage = "Freed ${RouteMath.formatBytes(freedBytes)} of map tiles."
+                )
+            }
+        }
+    }
+
+    private fun updateSettings(
+        recalculate: Boolean = false,
+        transform: (AppSettings) -> AppSettings
+    ) {
+        _uiState.update { current ->
+            val updatedSettings = transform(current.settings)
+            settingsStore?.saveSettings(updatedSettings)
+            val updatedState = current.copy(settings = updatedSettings)
+            if (recalculate) recalculateFromCache(updatedState) else updatedState
+        }
+    }
+
+    // =========================================================================
+    // Route Inputs & Autocomplete
+    // =========================================================================
 
     fun onOriginChanged(value: String) {
         _uiState.update { it.copy(originInput = value, selectedOriginCoords = null) }
@@ -199,6 +410,10 @@ class RoadTripViewModel(
         planTrip()
     }
 
+    // =========================================================================
+    // Pace & Timeline Shifting
+    // =========================================================================
+
     fun selectPaceProfile(profile: PaceProfileType) {
         _uiState.update { current ->
             val updated = current.copy(paceProfile = profile)
@@ -268,6 +483,10 @@ class RoadTripViewModel(
     fun dismissMapPopup() {
         _uiState.update { it.copy(isPopupVisible = false) }
     }
+
+    // =========================================================================
+    // Trip Planning
+    // =========================================================================
 
     fun planTrip() {
         suggestionJob?.cancel()
@@ -354,12 +573,14 @@ class RoadTripViewModel(
     private fun recalculateFromCache(state: RoadTripUiState): RoadTripUiState {
         if (state.checkpoints.isEmpty()) return state
         val pace = activePaceConfig(state)
+        val thresholds: RiskThresholds = state.settings.riskThresholds
         val eval = RouteMath.evaluateRouteAtOffset(
             checkpoints = state.checkpoints,
             totalDriveSeconds = state.totalDriveSeconds,
             baseDepartureMs = state.baseDepartureMs,
             offsetMinutes = state.shiftMinutes,
-            pace = pace
+            pace = pace,
+            thresholds = thresholds
         )
         val insight = RouteMath.computeSmartInsight(
             currentEval = eval,
@@ -367,7 +588,8 @@ class RoadTripViewModel(
             totalDriveSeconds = state.totalDriveSeconds,
             baseDepartureMs = state.baseDepartureMs,
             currentShiftMin = state.shiftMinutes,
-            pace = pace
+            pace = pace,
+            thresholds = thresholds
         )
         return state.copy(evaluation = eval, smartInsight = insight)
     }

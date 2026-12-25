@@ -190,3 +190,49 @@ data class PlaceSuggestion(
     val countryCode: String,
     val location: LatLon
 )
+
+enum class ThemeMode {
+    DARK,
+    LIGHT,
+    SYSTEM
+}
+
+enum class UnitSystem {
+    IMPERIAL,
+    METRIC
+}
+
+enum class TimeFormat {
+    TWELVE_HOUR,
+    TWENTY_FOUR_HOUR
+}
+
+enum class VehicleMode(
+    val cautionGustMph: Int,
+    val hazardGustMph: Int,
+    val hazardPrecipInch: Double
+) {
+    STANDARD(cautionGustMph = 25, hazardGustMph = 35, hazardPrecipInch = 0.25),
+    HIGH_PROFILE(cautionGustMph = 18, hazardGustMph = 28, hazardPrecipInch = 0.20),
+    CUSTOM(cautionGustMph = 25, hazardGustMph = 35, hazardPrecipInch = 0.25)
+}
+
+data class RiskThresholds(
+    val vehicleMode: VehicleMode = VehicleMode.STANDARD,
+    val cautionGustMph: Int = 25,
+    val hazardGustMph: Int = 35,
+    val hazardPrecipInch: Double = 0.25,
+    val lightSnowIsHazard: Boolean = false,
+    val dryRoadLookbackHours: Int = 24
+)
+
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+    val timeFormat: TimeFormat = TimeFormat.TWELVE_HOUR,
+    val defaultPaceProfile: PaceProfileType = PaceProfileType.STANDARD,
+    val defaultCustomFreqHrs: String = "2.5",
+    val defaultCustomStopMin: String = "15",
+    val defaultCustomMealMin: String = "45",
+    val riskThresholds: RiskThresholds = RiskThresholds()
+)

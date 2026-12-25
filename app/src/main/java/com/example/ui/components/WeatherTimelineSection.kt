@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,29 +32,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.EvaluatedCheckpoint
+import com.example.domain.RiskThresholds
 import com.example.domain.RouteMath
+import com.example.domain.TimeFormat
+import com.example.domain.UnitSystem
 import com.example.domain.WeatherRisk
-import com.example.ui.theme.Amber300
-import com.example.ui.theme.Amber500
-import com.example.ui.theme.Emerald400
-import com.example.ui.theme.Emerald500
-import com.example.ui.theme.Rose400
-import com.example.ui.theme.Rose500
-import com.example.ui.theme.Sky200
-import com.example.ui.theme.Sky300
-import com.example.ui.theme.Sky500
-import com.example.ui.theme.Slate200
-import com.example.ui.theme.Slate300
-import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.Slate800
-import com.example.ui.theme.Slate900
-import com.example.ui.theme.Slate950
-import com.example.ui.theme.White
-import kotlin.math.roundToInt
+import com.example.ui.theme.RoadTripTheme
 
 @Composable
 fun TimelineHeaderCard(modifier: Modifier = Modifier) {
+    val colors = RoadTripTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.timeline_title),
@@ -62,13 +49,13 @@ fun TimelineHeaderCard(modifier: Modifier = Modifier) {
                 letterSpacing = 0.8.sp,
                 fontWeight = FontWeight.Bold
             ),
-            color = Slate300
+            color = colors.textSecondary
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = stringResource(R.string.timeline_subtitle),
             style = MaterialTheme.typography.bodySmall,
-            color = Slate400
+            color = colors.textMuted
         )
     }
 }
@@ -78,14 +65,15 @@ fun PitStopBadgeRow(
     addedStopMinutes: Int,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Sky500.copy(alpha = 0.12f))
-            .border(1.dp, Sky500.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+            .background(colors.infoBg)
+            .border(1.dp, colors.infoBorder, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Text(text = "⛽", fontSize = 16.sp)
@@ -93,12 +81,12 @@ fun PitStopBadgeRow(
             Text(
                 text = "Estimated Pit Stop (+$addedStopMinutes min)",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Sky200
+                color = colors.infoText
             )
             Text(
                 text = "factored into downstream ETAs & weather",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = Sky300.copy(alpha = 0.75f)
+                color = colors.accentText.copy(alpha = 0.85f)
             )
         }
     }
@@ -111,25 +99,29 @@ fun CheckpointTimelineCard(
     originName: String,
     destName: String,
     isSelected: Boolean,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+    timeFormat: TimeFormat = TimeFormat.TWELVE_HOUR,
+    thresholds: RiskThresholds = RiskThresholds(),
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
     val weather = checkpoint.weather
     val risk = weather?.wmo?.risk ?: WeatherRisk.CLEAR
     val (riskText, riskBg, riskBorder) = when (risk) {
-        WeatherRisk.HAZARD -> Triple(Rose400, Rose500.copy(alpha = 0.15f), Rose500.copy(alpha = 0.42f))
-        WeatherRisk.CAUTION -> Triple(Amber300, Amber500.copy(alpha = 0.15f), Amber500.copy(alpha = 0.42f))
-        WeatherRisk.CLEAR -> Triple(Emerald400, Emerald500.copy(alpha = 0.15f), Emerald500.copy(alpha = 0.42f))
+        WeatherRisk.HAZARD -> Triple(colors.hazardText, colors.hazardBg, colors.hazardBorder)
+        WeatherRisk.CAUTION -> Triple(colors.cautionText, colors.cautionBg, colors.cautionBorder)
+        WeatherRisk.CLEAR -> Triple(colors.clearText, colors.clearBg, colors.clearBorder)
     }
 
     val title = when (checkpoint.index) {
         0 -> "Start · $originName"
         totalCount - 1 -> "Destination · $destName"
-        else -> "Mile ${checkpoint.distanceMiles.roundToInt()}"
+        else -> RouteMath.formatMilestone(checkpoint.distanceMiles, unitSystem)
     }
 
-    val cardBg = if (isSelected) Slate800.copy(alpha = 0.85f) else Slate950.copy(alpha = 0.75f)
-    val cardBorder = if (isSelected) Sky500 else Slate800
+    val cardBg = if (isSelected) colors.surfaceElevated else colors.surface
+    val cardBorder = if (isSelected) colors.accentBorder else colors.border
     val borderWidth = if (isSelected) 2.dp else 1.dp
 
     Surface(
@@ -176,7 +168,7 @@ fun CheckpointTimelineCard(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = White,
+                            color = colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -197,9 +189,9 @@ fun CheckpointTimelineCard(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "ETA ${RouteMath.formatDayTime(checkpoint.etaMs)} • ${weather?.wmo?.label ?: "Forecast unavailable"}",
+                        text = "ETA ${RouteMath.formatDayTime(checkpoint.etaMs, timeFormat)} • ${weather?.wmo?.label ?: "Forecast unavailable"}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Slate400,
+                        color = colors.textMuted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -215,22 +207,22 @@ fun CheckpointTimelineCard(
                 ) {
                     WeatherMetricColumn(
                         label = stringResource(R.string.metric_temp),
-                        value = "${weather.tempF}°F",
-                        valueColor = White,
+                        value = RouteMath.formatTemp(weather.tempF, unitSystem),
+                        valueColor = colors.textPrimary,
                         bold = true
                     )
                     WeatherMetricColumn(
                         label = stringResource(R.string.metric_precip),
-                        value = "${weather.precipProb}% (${RouteMath.formatPrecipInch(weather.precipInch)})",
-                        valueColor = Slate200
+                        value = "${weather.precipProb}% (${RouteMath.formatPrecipInch(weather.precipInch, unitSystem)})",
+                        valueColor = colors.textSecondary
                     )
                     WeatherMetricColumn(
                         label = stringResource(R.string.metric_gusts),
-                        value = "${weather.gustsMph} mph",
+                        value = RouteMath.formatWindSpeed(weather.gustsMph, unitSystem),
                         valueColor = when {
-                            weather.gustsMph >= 35 -> Rose400
-                            weather.gustsMph >= 25 -> Amber300
-                            else -> Slate200
+                            weather.gustsMph >= thresholds.hazardGustMph -> colors.hazardText
+                            weather.gustsMph >= thresholds.cautionGustMph -> colors.cautionText
+                            else -> colors.textSecondary
                         }
                     )
                 }
@@ -246,6 +238,7 @@ private fun WeatherMetricColumn(
     valueColor: Color,
     bold: Boolean = false
 ) {
+    val colors = RoadTripTheme.colors
     Column(horizontalAlignment = Alignment.Start) {
         Text(
             text = label,
@@ -253,7 +246,7 @@ private fun WeatherMetricColumn(
                 fontSize = 10.sp,
                 letterSpacing = 0.4.sp
             ),
-            color = Slate500
+            color = colors.textFaint
         )
         Text(
             text = value,

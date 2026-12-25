@@ -66,4 +66,51 @@
     <string name="action_next">Next</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_apply">Apply</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="cd_open_settings">Open settings</string>
+    <string name="cd_back">Go back</string>
+    <string name="settings_section_appearance">APPEARANCE</string>
+    <string name="settings_appearance_subtitle">Choose how RoadTrip Weather looks day or night.</string>
+    <string name="theme_dark_title">Dark</string>
+    <string name="theme_dark_subtitle">Low-glare slate-blue palette for night driving</string>
+    <string name="theme_light_title">Light</string>
+    <string name="theme_light_subtitle">Bright high-contrast surfaces for daytime visibility</string>
+    <string name="theme_system_title">System Default</string>
+    <string name="theme_system_subtitle">Automatically match your device theme setting</string>
+
+    <string name="settings_section_units">UNITS &amp; CLOCK</string>
+    <string name="settings_units_subtitle">Switch instantly across maps, cards, and timelines.</string>
+    <string name="unit_imperial_title">Imperial</string>
+    <string name="unit_imperial_sub">°F · mi · mph · in</string>
+    <string name="unit_metric_title">Metric</string>
+    <string name="unit_metric_sub">°C · km · km/h · mm</string>
+    <string name="label_time_format">Time Format</string>
+    <string name="time_12h">12-hour (2:30 PM)</string>
+    <string name="time_24h">24-hour (14:30)</string>
+
+    <string name="settings_section_risk">WEATHER RISK THRESHOLDS</string>
+    <string name="settings_risk_subtitle">Tune when checkpoints turn Amber (Caution) or Red (Hazard).</string>
+    <string name="vehicle_standard_title">Standard</string>
+    <string name="vehicle_standard_sub">25 / 35 mph</string>
+    <string name="vehicle_rv_title">RV / Trailer</string>
+    <string name="vehicle_rv_sub">18 / 28 mph</string>
+    <string name="vehicle_custom_title">Custom</string>
+    <string name="vehicle_custom_sub">Your limits</string>
+    <string name="label_light_snow_hazard">Mark light snow as Red (Hazard)</string>
+    <string name="label_light_snow_hazard_sub">Off shows light snow, snow grains &amp; showers as Amber</string>
+    <string name="label_caution_gust">Caution Wind Gusts</string>
+    <string name="label_hazard_gust">Hazard Wind Gusts</string>
+    <string name="label_hazard_precip">Hazard Rain Rate (per hour)</string>
+    <string name="label_dry_lookback">Dry-Road Freezing Lookback</string>
+    <string name="label_dry_lookback_sub">Below-freezing clear spots only turn Amber if wet/non-clear weather occurred within this window.</string>
+
+    <string name="settings_section_defaults">DEFAULT TRIP PREFERENCES</string>
+    <string name="settings_defaults_subtitle">Used automatically when you open the app.</string>
+
+    <string name="settings_section_cache">OFFLINE STORAGE &amp; CACHE</string>
+    <string name="settings_cache_subtitle">Clear temporary search results or downloaded map tiles.</string>
+    <string name="cache_autocomplete_title">Cached Search Suggestions</string>
+    <string name="cache_map_tiles_title">Downloaded Map Tiles</string>
+    <string name="action_clear">Clear</string>
 </resources>

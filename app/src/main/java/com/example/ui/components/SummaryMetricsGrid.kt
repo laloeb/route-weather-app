@@ -24,17 +24,9 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.RouteEvaluation
 import com.example.domain.RouteMath
-import com.example.ui.theme.Amber300
-import com.example.ui.theme.Amber500
-import com.example.ui.theme.Emerald400
-import com.example.ui.theme.Emerald500
-import com.example.ui.theme.Rose400
-import com.example.ui.theme.Rose500
-import com.example.ui.theme.Sky400
-import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate800
-import com.example.ui.theme.Slate900
-import com.example.ui.theme.White
+import com.example.domain.TimeFormat
+import com.example.domain.UnitSystem
+import com.example.ui.theme.RoadTripTheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -43,45 +35,48 @@ fun SummaryMetricsGrid(
     totalDriveSeconds: Double,
     evaluation: RouteEvaluation,
     isWideScreen: Boolean,
+    unitSystem: UnitSystem = UnitSystem.IMPERIAL,
+    timeFormat: TimeFormat = TimeFormat.TWELVE_HOUR,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
     val driveMins = (totalDriveSeconds / 60.0).roundToInt()
     val stopMins = evaluation.totalStopMin
     val totalMins = driveMins + stopMins
 
-    val distanceText = RouteMath.formatMiles(totalDistanceMeters)
+    val distanceText = RouteMath.formatDistance(totalDistanceMeters, unitSystem)
     val driveText = RouteMath.formatDuration(driveMins)
     val stopText = if (stopMins > 0) "+${RouteMath.formatDuration(stopMins)}" else "0m"
     val totalText = RouteMath.formatDuration(totalMins)
-    val arrivalText = RouteMath.formatTimeShort(evaluation.arrivalMs)
+    val arrivalText = RouteMath.formatTimeShort(evaluation.arrivalMs, timeFormat)
 
     val (riskLabel, riskValueColor, riskBg, riskBorder) = when {
         evaluation.hazardCount > 0 -> RiskCardStyle(
             "High (${evaluation.hazardCount}⚠)",
-            Rose400,
-            Rose500.copy(alpha = 0.12f),
-            Rose500.copy(alpha = 0.35f)
+            colors.hazardText,
+            colors.hazardBg,
+            colors.hazardBorder
         )
         evaluation.cautionCount > 0 -> RiskCardStyle(
             "Moderate (${evaluation.cautionCount})",
-            Amber300,
-            Amber500.copy(alpha = 0.12f),
-            Amber500.copy(alpha = 0.35f)
+            colors.cautionText,
+            colors.cautionBg,
+            colors.cautionBorder
         )
         else -> RiskCardStyle(
             "Low (Clear)",
-            Emerald400,
-            Emerald500.copy(alpha = 0.12f),
-            Emerald500.copy(alpha = 0.35f)
+            colors.clearText,
+            colors.clearBg,
+            colors.clearBorder
         )
     }
 
     val cards = listOf(
-        MetricCardData(stringResource(R.string.stat_distance), distanceText, White),
-        MetricCardData(stringResource(R.string.stat_driving_time), driveText, White),
-        MetricCardData(stringResource(R.string.stat_pit_stops), stopText, Sky400),
-        MetricCardData(stringResource(R.string.stat_total_trip), totalText, White),
-        MetricCardData(stringResource(R.string.stat_arrival), arrivalText, White),
+        MetricCardData(stringResource(R.string.stat_distance), distanceText, colors.textPrimary, colors.surface, colors.border),
+        MetricCardData(stringResource(R.string.stat_driving_time), driveText, colors.textPrimary, colors.surface, colors.border),
+        MetricCardData(stringResource(R.string.stat_pit_stops), stopText, colors.accent, colors.surface, colors.border),
+        MetricCardData(stringResource(R.string.stat_total_trip), totalText, colors.textPrimary, colors.surface, colors.border),
+        MetricCardData(stringResource(R.string.stat_arrival), arrivalText, colors.textPrimary, colors.surface, colors.border),
         MetricCardData(
             stringResource(R.string.stat_weather_risk),
             riskLabel,
@@ -120,8 +115,8 @@ private data class MetricCardData(
     val title: String,
     val value: String,
     val valueColor: Color,
-    val bgColor: Color = Slate900.copy(alpha = 0.9f),
-    val borderColor: Color = Slate800
+    val bgColor: Color,
+    val borderColor: Color
 )
 
 @Composable
@@ -129,6 +124,7 @@ private fun StatCard(
     data: MetricCardData,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -142,7 +138,7 @@ private fun StatCard(
                 fontSize = 10.sp,
                 letterSpacing = 0.6.sp
             ),
-            color = Slate400,
+            color = colors.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

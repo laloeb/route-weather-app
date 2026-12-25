@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -57,10 +58,7 @@ import com.example.ui.components.StatusBannerCard
 import com.example.ui.components.SummaryMetricsGrid
 import com.example.ui.components.TimelineHeaderCard
 import com.example.ui.components.TopHeaderBar
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.Slate800
-import com.example.ui.theme.Slate900
-import com.example.ui.theme.Slate950
+import com.example.ui.theme.RoadTripTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -68,6 +66,49 @@ fun RoadTripScreen(
     viewModel: RoadTripViewModel
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Crossfade(
+        targetState = state.isSettingsOpen,
+        label = "planner_settings_crossfade"
+    ) { showSettings ->
+        if (showSettings) {
+            SettingsScreen(
+                settings = state.settings,
+                autocompleteCacheCount = state.autocompleteCacheCount,
+                mapTileCacheBytes = state.mapTileCacheBytes,
+                cacheStatusMessage = state.cacheStatusMessage,
+                onSelectTheme = viewModel::setThemeMode,
+                onSelectUnitSystem = viewModel::setUnitSystem,
+                onSelectTimeFormat = viewModel::setTimeFormat,
+                onSelectVehicleMode = viewModel::setVehicleMode,
+                onCautionGustChanged = viewModel::setCautionGustMph,
+                onHazardGustChanged = viewModel::setHazardGustMph,
+                onHazardPrecipChanged = viewModel::setHazardPrecipInch,
+                onLightSnowHazardToggled = viewModel::setLightSnowIsHazard,
+                onLookbackHoursSelected = viewModel::setDryRoadLookbackHours,
+                onSelectDefaultPace = viewModel::setDefaultPaceProfile,
+                onDefaultCustomFreqChanged = viewModel::setDefaultCustomFreqHrs,
+                onDefaultCustomStopChanged = viewModel::setDefaultCustomStopMin,
+                onDefaultCustomMealChanged = viewModel::setDefaultCustomMealMin,
+                onClearAutocompleteCache = viewModel::clearAutocompleteCache,
+                onClearMapTileCache = viewModel::clearMapTileCache,
+                onBackClick = viewModel::closeSettings
+            )
+        } else {
+            PlannerMainContent(
+                state = state,
+                viewModel = viewModel
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlannerMainContent(
+    state: RoadTripUiState,
+    viewModel: RoadTripViewModel
+) {
+    val colors = RoadTripTheme.colors
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -123,20 +164,23 @@ fun RoadTripScreen(
     }
 
     Scaffold(
-        containerColor = Slate950,
+        containerColor = colors.bg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Slate950)
+                .background(colors.bg)
                 .padding(innerPadding)
         ) {
             val isWideScreen = maxWidth >= 840.dp
             val isMediumOrWide = maxWidth >= 600.dp
 
             Column(modifier = Modifier.fillMaxSize()) {
-                TopHeaderBar(showLiveApiBadge = isMediumOrWide)
+                TopHeaderBar(
+                    showLiveApiBadge = isMediumOrWide,
+                    onSettingsClick = viewModel::openSettings
+                )
 
                 val evaluation = state.evaluation
                 val evaluatedCheckpoints = evaluation?.checkpoints.orEmpty()
@@ -178,7 +222,6 @@ fun RoadTripScreen(
                         ) {
                             val onMapMarkerClick: (Int) -> Unit = { idx ->
                                 viewModel.selectCheckpoint(idx, panMap = false)
-                                // Scroll timeline card into view smoothly
                                 val baseIndex = 1 +
                                     (if (state.statusBanner != null) 1 else 0) +
                                     1 + // summary_metrics
@@ -272,6 +315,8 @@ fun RoadTripScreen(
                                     totalDriveSeconds = state.totalDriveSeconds,
                                     evaluation = evaluation,
                                     isWideScreen = isMediumOrWide,
+                                    unitSystem = state.settings.unitSystem,
+                                    timeFormat = state.settings.timeFormat,
                                     modifier = Modifier.widthIn(max = 1120.dp)
                                 )
                             }
@@ -300,6 +345,7 @@ fun RoadTripScreen(
                                 DepartureShiftCard(
                                     shiftMinutes = state.shiftMinutes,
                                     effectiveStartMs = evaluation.startMs,
+                                    timeFormat = state.settings.timeFormat,
                                     onShiftChanged = viewModel::updateShiftMinutes,
                                     onAddDelay = viewModel::addDelayMinutes,
                                     onResetShift = viewModel::resetShift,
@@ -314,14 +360,14 @@ fun RoadTripScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Surface(
-                                    color = Slate900.copy(alpha = 0.85f),
+                                    color = colors.surfaceTranslucent,
                                     shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .widthIn(max = 1120.dp)
                                         .border(
                                             1.dp,
-                                            Slate800,
+                                            colors.border,
                                             RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
                                         )
                                         .padding(horizontal = 16.dp, vertical = 14.dp)
@@ -354,6 +400,9 @@ fun RoadTripScreen(
                                         originName = state.originName,
                                         destName = state.destName,
                                         isSelected = state.selectedCheckpointIdx == cp.index,
+                                        unitSystem = state.settings.unitSystem,
+                                        timeFormat = state.settings.timeFormat,
+                                        thresholds = state.settings.riskThresholds,
                                         onClick = {
                                             viewModel.selectCheckpoint(cp.index, panMap = true)
                                             coroutineScope.launch {
@@ -378,7 +427,7 @@ fun RoadTripScreen(
                             Text(
                                 text = stringResource(R.string.footer_attribution),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Slate500,
+                                color = colors.textFaint,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.widthIn(max = 640.dp)
                             )
@@ -393,6 +442,7 @@ fun RoadTripScreen(
     if (showDateTimeDialog) {
         DepartureDateTimeDialog(
             initialEpochMs = state.departureEpochMs,
+            timeFormat = state.settings.timeFormat,
             onDismiss = { showDateTimeDialog = false },
             onConfirm = { epochMs ->
                 viewModel.onDepartureSelected(epochMs)

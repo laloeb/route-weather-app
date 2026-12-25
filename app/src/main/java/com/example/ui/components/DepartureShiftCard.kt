@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -23,6 +21,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,17 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.RouteMath
-import com.example.ui.theme.Emerald400
-import com.example.ui.theme.Emerald500
-import com.example.ui.theme.Sky300
-import com.example.ui.theme.Sky400
-import com.example.ui.theme.Slate300
-import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate800
-import com.example.ui.theme.Slate900
-import com.example.ui.theme.Slate950
-import com.example.ui.theme.White
+import com.example.domain.TimeFormat
+import com.example.ui.theme.RoadTripTheme
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -52,18 +42,21 @@ import kotlin.math.roundToInt
 fun DepartureShiftCard(
     shiftMinutes: Int,
     effectiveStartMs: Long,
+    timeFormat: TimeFormat = TimeFormat.TWELVE_HOUR,
     onShiftChanged: (Int) -> Unit,
     onAddDelay: (Int) -> Unit,
     onResetShift: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = RoadTripTheme.colors
+
     Surface(
-        color = Slate900.copy(alpha = 0.85f),
+        color = colors.surfaceTranslucent,
         shape = RoundedCornerShape(18.dp),
         tonalElevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, Slate800, RoundedCornerShape(18.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(18.dp))
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -78,23 +71,23 @@ fun DepartureShiftCard(
                     Text(
                         text = stringResource(R.string.shift_title),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = White
+                        color = colors.textPrimary
                     )
                     Text(
                         text = stringResource(R.string.shift_badge_offline),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = Emerald400,
+                        color = colors.clearText,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Emerald500.copy(alpha = 0.15f))
-                            .border(1.dp, Emerald500.copy(alpha = 0.35f), CircleShape)
+                            .background(colors.clearBg)
+                            .border(1.dp, colors.clearBorder, CircleShape)
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
                 Text(
                     text = stringResource(R.string.shift_subtitle),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Slate400
+                    color = colors.textMuted
                 )
             }
 
@@ -105,19 +98,19 @@ fun DepartureShiftCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Slate950)
-                    .border(1.dp, Slate800, RoundedCornerShape(12.dp))
+                    .background(colors.surfaceInput)
+                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Text(
                     text = stringResource(R.string.shift_effective_start),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Slate400
+                    color = colors.textMuted
                 )
                 Text(
-                    text = RouteMath.formatDayTime(effectiveStartMs),
+                    text = RouteMath.formatDayTime(effectiveStartMs, timeFormat),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Sky400,
+                    color = colors.accent,
                     modifier = Modifier.testTag("effective_departure_label")
                 )
             }
@@ -132,22 +125,22 @@ fun DepartureShiftCard(
                     Text(
                         text = stringResource(R.string.shift_min_label),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Slate400
+                        color = colors.textMuted
                     )
                     Text(
                         text = RouteMath.formatShiftBadge(shiftMinutes),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = White,
+                        color = colors.textPrimary,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Slate800)
+                            .background(colors.surfaceElevated)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                             .testTag("slider_shift_badge")
                     )
                     Text(
                         text = stringResource(R.string.shift_max_label),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Slate400
+                        color = colors.textMuted
                     )
                 }
 
@@ -156,11 +149,11 @@ fun DepartureShiftCard(
                     onValueChange = { onShiftChanged(it.roundToInt()) },
                     valueRange = -180f..1440f,
                     colors = SliderDefaults.colors(
-                        thumbColor = Sky400,
-                        activeTrackColor = Sky400,
-                        inactiveTrackColor = Slate800,
-                        activeTickColor = Sky400,
-                        inactiveTickColor = Slate700
+                        thumbColor = colors.accent,
+                        activeTrackColor = colors.accent,
+                        inactiveTrackColor = colors.surfaceElevated,
+                        activeTickColor = colors.accent,
+                        inactiveTickColor = colors.borderStrong
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -168,7 +161,7 @@ fun DepartureShiftCard(
                 )
             }
 
-            HorizontalDivider(color = Slate800.copy(alpha = 0.8f))
+            HorizontalDivider(color = colors.border.copy(alpha = 0.8f))
 
             // Mid-Trip Stoppage / Delay buttons
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -176,13 +169,13 @@ fun DepartureShiftCard(
                     Text(
                         text = stringResource(R.string.delay_section_title),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = White
+                        color = colors.textPrimary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = stringResource(R.string.delay_section_subtitle),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Slate400
+                        color = colors.textMuted
                     )
                 }
                 Row(
@@ -198,8 +191,8 @@ fun DepartureShiftCard(
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Slate950)
-                            .border(1.dp, Slate700, RoundedCornerShape(8.dp))
+                            .background(colors.surfaceInput)
+                            .border(1.dp, colors.borderStrong, RoundedCornerShape(8.dp))
                             .clickable(onClick = onResetShift)
                             .padding(vertical = 10.dp)
                             .testTag("reset_delay_button")
@@ -207,7 +200,7 @@ fun DepartureShiftCard(
                         Text(
                             text = stringResource(R.string.action_reset),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            color = Slate300
+                            color = colors.textSecondary
                         )
                     }
                 }
@@ -223,13 +216,14 @@ private fun DelayActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = RoadTripTheme.colors
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(Slate800)
-            .border(1.dp, Slate700, RoundedCornerShape(8.dp))
+            .background(colors.surfaceElevated)
+            .border(1.dp, colors.borderStrong, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp)
             .testTag(tag)
@@ -237,7 +231,7 @@ private fun DelayActionButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = Sky300
+            color = colors.accentText
         )
     }
 }
