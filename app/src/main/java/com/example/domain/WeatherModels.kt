@@ -40,7 +40,8 @@ data class RouteCheckpoint(
     val lon: Double,
     val distanceMiles: Double,
     val driveSeconds: Double,
-    val forecast: HourlyForecast? = null
+    val forecast: HourlyForecast? = null,
+    val placeName: String = ""
 )
 
 data class ResolvedWeather(
@@ -62,7 +63,8 @@ data class EvaluatedCheckpoint(
     val etaMs: Long,
     val cumStopMin: Int,
     val addedStopHere: Int,
-    val weather: ResolvedWeather?
+    val weather: ResolvedWeather?,
+    val placeName: String = ""
 )
 
 data class RouteEvaluation(

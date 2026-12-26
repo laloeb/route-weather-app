@@ -29,17 +29,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.Indigo600
 import com.example.ui.theme.RoadTripTheme
-import com.example.ui.theme.Sky500
-import com.example.ui.theme.White
 
 @Composable
 fun TopHeaderBar(
@@ -71,16 +67,12 @@ fun TopHeaderBar(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Sky500, Indigo600)
-                                )
-                            )
+                            .background(colors.accent)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Route,
                             contentDescription = stringResource(R.string.app_name),
-                            tint = White,
+                            tint = colors.accentOnSolid,
                             modifier = Modifier.size(22.dp)
                         )
                     }

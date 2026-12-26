@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.max
@@ -49,6 +51,8 @@ class RoadTripViewModel(
     val uiState: StateFlow<RoadTripUiState> = _uiState.asStateFlow()
 
     private var suggestionJob: Job? = null
+    private var reverseGeocodeJob: Job? = null
+    private var activeRouteGeneration: Int = 0
     private val coordRegex = Regex("^(-?\\d+(\\.\\d+)?)\\s*,\\s*(-?\\d+(\\.\\d+)?)$")
 
     class Factory(private val settingsStore: SettingsStore) : ViewModelProvider.Factory {
@@ -463,6 +467,8 @@ class RoadTripViewModel(
 
     fun planTrip() {
         suggestionJob?.cancel()
+        reverseGeocodeJob?.cancel()
+        val generation = ++activeRouteGeneration
         val snapshot = _uiState.value
         if (snapshot.isLoading) return
 
@@ -503,18 +509,24 @@ class RoadTripViewModel(
                     it.copy(loadingMessage = "Fetching 72-hour route weather…")
                 }
 
-                val sampled = RouteMath.sampleCheckpoints(
-                    routePoints = route.points,
-                    totalDistanceMeters = route.distanceMeters,
-                    totalDriveSeconds = route.durationSeconds
-                )
+                val (sampled, renderedRoutePoints) = withContext(Dispatchers.Default) {
+                    val cps = RouteMath.sampleCheckpoints(
+                        routePoints = route.points,
+                        totalDistanceMeters = route.distanceMeters,
+                        totalDriveSeconds = route.durationSeconds
+                    )
+                    val capped = RouteMath.downsamplePoints(route.points, 1000)
+                    cps to capped
+                }
                 val hydratedCheckpoints = repository.fetchBatchWeather(sampled)
+
+                if (generation != activeRouteGeneration) return@launch
 
                 _uiState.update { current ->
                     val baseUpdated = current.copy(
                         originName = origin.name,
                         destName = dest.name,
-                        routePoints = route.points,
+                        routePoints = renderedRoutePoints,
                         totalDistanceMeters = route.distanceMeters,
                         totalDriveSeconds = route.durationSeconds,
                         checkpoints = hydratedCheckpoints,
@@ -528,6 +540,8 @@ class RoadTripViewModel(
                     )
                     recalculateFromCache(baseUpdated)
                 }
+
+                startReverseGeocoding(generation, origin.name, dest.name, hydratedCheckpoints)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -538,6 +552,70 @@ class RoadTripViewModel(
                             type = BannerType.ERROR
                         )
                     )
+                }
+            }
+        }
+    }
+
+    private fun startReverseGeocoding(
+        generation: Int,
+        originName: String,
+        destName: String,
+        checkpoints: List<com.example.domain.RouteCheckpoint>
+    ) {
+        if (checkpoints.size <= 2) return
+        reverseGeocodeJob?.cancel()
+        reverseGeocodeJob = viewModelScope.launch {
+            val semaphore = Semaphore(4)
+            val resolvedNames = MutableList(checkpoints.size) { "" }
+            val jobs = (1 until checkpoints.lastIndex).map { idx ->
+                async {
+                    val cp = checkpoints[idx]
+                    val name = semaphore.withPermit {
+                        repository.reverseGeocodePlace(cp.lat, cp.lon)
+                    }
+                    if (!isActive || generation != activeRouteGeneration) return@async
+                    resolvedNames[idx] = name
+                }
+            }
+            jobs.forEach { it.await() }
+            if (!isActive || generation != activeRouteGeneration) return@launch
+
+            // Clean duplicates against Start, Finish, and immediately adjacent resolved town
+            val originKey = originName.substringBefore(",").trim().lowercase(Locale.US)
+            val destKey = destName.substringBefore(",").trim().lowercase(Locale.US)
+            var lastTownKey = originKey
+
+            val finalNames = List(checkpoints.size) { idx ->
+                if (idx == 0 || idx == checkpoints.lastIndex) {
+                    ""
+                } else {
+                    val raw = resolvedNames[idx].trim()
+                    val townKey = raw.substringBefore(",").trim().lowercase(Locale.US)
+                    if (raw.isBlank() || townKey == originKey || townKey == destKey || townKey == lastTownKey) {
+                        ""
+                    } else {
+                        lastTownKey = townKey
+                        raw
+                    }
+                }
+            }
+
+            if (finalNames.any { it.isNotBlank() }) {
+                _uiState.update { current ->
+                    val updatedCheckpoints = current.checkpoints.mapIndexed { idx, cp ->
+                        val name = finalNames.getOrNull(idx).orEmpty()
+                        if (name.isNotBlank()) cp.copy(placeName = name) else cp
+                    }
+                    val updatedEval = current.evaluation?.let { eval ->
+                        eval.copy(
+                            checkpoints = eval.checkpoints.mapIndexed { idx, cp ->
+                                val name = finalNames.getOrNull(idx).orEmpty()
+                                if (name.isNotBlank()) cp.copy(placeName = name) else cp
+                            }
+                        )
+                    }
+                    current.copy(checkpoints = updatedCheckpoints, evaluation = updatedEval)
                 }
             }
         }

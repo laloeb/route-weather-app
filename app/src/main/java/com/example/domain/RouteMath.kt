@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
@@ -73,23 +74,61 @@ object RouteMath {
             val fraction = k.toDouble() / (targetCount - 1).toDouble()
             val targetDist = fraction * polylineTotal
 
-            var idx = 0
-            while (idx < cumulativeDistances.lastIndex && cumulativeDistances[idx] < targetDist) {
-                idx++
+            val (lat, lon) = when {
+                k == 0 -> routePoints.first().lat to routePoints.first().lon
+                k == targetCount - 1 -> routePoints.last().lat to routePoints.last().lon
+                else -> interpolateAlongPolyline(routePoints, cumulativeDistances, targetDist)
             }
 
-            val pt = routePoints[idx]
             checkpoints.add(
                 RouteCheckpoint(
                     index = k,
-                    lat = pt.lat,
-                    lon = pt.lon,
+                    lat = lat,
+                    lon = lon,
                     distanceMiles = (fraction * totalDistanceMeters) / METERS_PER_MILE,
                     driveSeconds = fraction * totalDriveSeconds
                 )
             )
         }
         return checkpoints
+    }
+
+    private fun interpolateAlongPolyline(
+        routePoints: List<LatLon>,
+        cumulativeDistances: DoubleArray,
+        targetDist: Double
+    ): Pair<Double, Double> {
+        var idx = 1
+        while (idx < cumulativeDistances.lastIndex && cumulativeDistances[idx] < targetDist) {
+            idx++
+        }
+        val prevDist = cumulativeDistances[idx - 1]
+        val currDist = cumulativeDistances[idx]
+        val segLen = currDist - prevDist
+        val prevPt = routePoints[idx - 1]
+        val currPt = routePoints[idx]
+        if (segLen <= 0.0) {
+            return currPt.lat to currPt.lon
+        }
+        val t = ((targetDist - prevDist) / segLen).coerceIn(0.0, 1.0)
+        val lat = prevPt.lat + (currPt.lat - prevPt.lat) * t
+        val lon = prevPt.lon + (currPt.lon - prevPt.lon) * t
+        return lat to lon
+    }
+
+    fun downsamplePoints(points: List<LatLon>, maxPoints: Int): List<LatLon> {
+        if (points.size <= maxPoints || maxPoints < 2) return points
+        val step = ceil((points.size - 1).toDouble() / (maxPoints - 1).toDouble()).toInt().coerceAtLeast(1)
+        val result = ArrayList<LatLon>(maxPoints + 1)
+        var i = 0
+        while (i < points.size) {
+            result.add(points[i])
+            i += step
+        }
+        if (result.last() != points.last()) {
+            result.add(points.last())
+        }
+        return result
     }
 
     fun computePitStopsUpTo(
@@ -214,7 +253,8 @@ object RouteMath {
                 etaMs = etaMs,
                 cumStopMin = cumStopMin,
                 addedStopHere = addedStopHere,
-                weather = weather
+                weather = weather,
+                placeName = cp.placeName
             )
         }
 

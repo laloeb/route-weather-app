@@ -114,10 +114,13 @@ fun CheckpointTimelineCard(
         WeatherRisk.CLEAR -> Triple(colors.clearText, colors.clearBg, colors.clearBorder)
     }
 
+    val milestone = RouteMath.formatMilestone(checkpoint.distanceMiles, unitSystem)
+    val isEndpoint = checkpoint.index == 0 || checkpoint.index == totalCount - 1
+    val hasTownName = !isEndpoint && checkpoint.placeName.isNotBlank()
     val title = when (checkpoint.index) {
         0 -> "Start · $originName"
         totalCount - 1 -> "Destination · $destName"
-        else -> RouteMath.formatMilestone(checkpoint.distanceMiles, unitSystem)
+        else -> checkpoint.placeName.ifBlank { milestone }
     }
 
     val cardBg = if (isSelected) colors.surfaceElevated else colors.surface
@@ -188,8 +191,13 @@ fun CheckpointTimelineCard(
                         )
                     }
                     Spacer(modifier = Modifier.height(2.dp))
+                    val etaLine = if (hasTownName) {
+                        "$milestone • ETA ${RouteMath.formatDayTime(checkpoint.etaMs, timeFormat)} • ${weather?.wmo?.label ?: "Forecast unavailable"}"
+                    } else {
+                        "ETA ${RouteMath.formatDayTime(checkpoint.etaMs, timeFormat)} • ${weather?.wmo?.label ?: "Forecast unavailable"}"
+                    }
                     Text(
-                        text = "ETA ${RouteMath.formatDayTime(checkpoint.etaMs, timeFormat)} • ${weather?.wmo?.label ?: "Forecast unavailable"}",
+                        text = etaLine,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textMuted,
                         maxLines = 2,

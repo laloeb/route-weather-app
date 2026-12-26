@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -53,10 +52,7 @@ import com.example.domain.PlaceSuggestion
 import com.example.domain.RouteMath
 import com.example.domain.SampleRoute
 import com.example.ui.RoadTripUiState
-import com.example.ui.theme.Indigo500
 import com.example.ui.theme.RoadTripTheme
-import com.example.ui.theme.Sky500
-import com.example.ui.theme.White
 
 @Composable
 fun RoutePlannerCard(
@@ -340,13 +336,7 @@ fun RoutePlannerCard(
                     .height(50.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(
-                        Brush.horizontalGradient(
-                            colors = if (state.isLoading) {
-                                listOf(Sky500.copy(alpha = 0.6f), Indigo500.copy(alpha = 0.6f))
-                            } else {
-                                listOf(Sky500, Indigo500)
-                            }
-                        )
+                        if (state.isLoading) colors.accent.copy(alpha = 0.6f) else colors.accent
                     )
                     .clickable(enabled = !state.isLoading, onClick = onPlanTripClick)
                     .testTag("plan_trip_button")
@@ -357,7 +347,7 @@ fun RoutePlannerCard(
                 ) {
                     if (state.isLoading) {
                         CircularProgressIndicator(
-                            color = White,
+                            color = colors.accentOnSolid,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp)
                         )
@@ -365,8 +355,8 @@ fun RoutePlannerCard(
                     }
                     Text(
                         text = if (state.isLoading) state.loadingMessage else stringResource(R.string.action_get_forecast),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = White
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.accentOnSolid
                     )
                 }
             }

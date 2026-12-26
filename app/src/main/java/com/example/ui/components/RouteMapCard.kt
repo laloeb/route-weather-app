@@ -69,10 +69,9 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-private const val MAX_RENDERED_POLYLINE_POINTS = 500
+private const val MAX_RENDERED_POLYLINE_POINTS = 1000
 
 private data class MarkerIconKey(
     val risk: WeatherRisk,
@@ -125,9 +124,9 @@ fun RouteMapCard(
     val renderCache = remember { MapRenderCache() }
 
     val darkTileFilter = remember {
-        val satMatrix = ColorMatrix().apply { setSaturation(0.85f) }
-        val contrast = 1.06f
-        val brightnessOffset = -18f
+        val satMatrix = ColorMatrix().apply { setSaturation(0.72f) }
+        val contrast = 1.02f
+        val brightnessOffset = -10f
         val bcMatrix = ColorMatrix(
             floatArrayOf(
                 contrast, 0f, 0f, 0f, brightnessOffset,
@@ -186,7 +185,7 @@ fun RouteMapCard(
     LaunchedEffect(routeFitNonce) {
         if (routeFitNonce > lastFittedNonce && routePoints.isNotEmpty()) {
             lastFittedNonce = routeFitNonce
-            val sampled = downsamplePoints(routePoints, 150)
+            val sampled = RouteMath.downsamplePoints(routePoints, 150)
             val geoPoints = sampled.map { GeoPoint(it.lat, it.lon) }
             val box = BoundingBox.fromGeoPointsSafe(geoPoints)
             mapView.post {
@@ -290,7 +289,7 @@ fun RouteMapCard(
                             renderCache.lastPolylineHex = polylineHex
 
                             if (routePoints.size >= 2) {
-                                val simplifiedPoints = downsamplePoints(routePoints, MAX_RENDERED_POLYLINE_POINTS)
+                                val simplifiedPoints = RouteMath.downsamplePoints(routePoints, MAX_RENDERED_POLYLINE_POINTS)
                                 val line = renderCache.routePolyline ?: Polyline(map).apply {
                                     outlinePaint.strokeWidth = 10f
                                     outlinePaint.strokeCap = Paint.Cap.ROUND
@@ -400,13 +399,21 @@ fun RouteMapCard(
                 ) {
                     if (selectedCp != null) {
                         val lastIdx = evaluatedCheckpoints.lastIndex.coerceAtLeast(0)
+                        val milestone = RouteMath.formatMilestone(selectedCp.distanceMiles, unitSystem)
+                        val isEndpoint = selectedCp.index == 0 || selectedCp.index == lastIdx
                         val title = when (selectedCp.index) {
                             0 -> "Start: $originName"
                             lastIdx -> "Finish: $destName"
-                            else -> RouteMath.formatMilestone(selectedCp.distanceMiles, unitSystem)
+                            else -> selectedCp.placeName.ifBlank { milestone }
+                        }
+                        val etaPrefix = if (!isEndpoint && selectedCp.placeName.isNotBlank()) {
+                            "$milestone · "
+                        } else {
+                            ""
                         }
                         MapCheckpointPopup(
                             title = title,
+                            etaPrefix = etaPrefix,
                             checkpoint = selectedCp,
                             unitSystem = unitSystem,
                             timeFormat = timeFormat,
@@ -417,21 +424,6 @@ fun RouteMapCard(
             }
         }
     }
-}
-
-private fun downsamplePoints(points: List<LatLon>, maxPoints: Int): List<LatLon> {
-    if (points.size <= maxPoints || maxPoints < 2) return points
-    val step = ceil((points.size - 1).toDouble() / (maxPoints - 1).toDouble()).toInt().coerceAtLeast(1)
-    val result = ArrayList<LatLon>(maxPoints + 1)
-    var i = 0
-    while (i < points.size) {
-        result.add(points[i])
-        i += step
-    }
-    if (result.last() != points.last()) {
-        result.add(points.last())
-    }
-    return result
 }
 
 @Composable
@@ -456,6 +448,7 @@ private fun LegendDot(color: Color, label: String) {
 @Composable
 private fun MapCheckpointPopup(
     title: String,
+    etaPrefix: String,
     checkpoint: EvaluatedCheckpoint,
     unitSystem: UnitSystem,
     timeFormat: TimeFormat,
@@ -483,7 +476,7 @@ private fun MapCheckpointPopup(
                 color = colors.textPrimary
             )
             Text(
-                text = "ETA: ${RouteMath.formatDayTime(checkpoint.etaMs, timeFormat)}",
+                text = "${etaPrefix}ETA: ${RouteMath.formatDayTime(checkpoint.etaMs, timeFormat)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textMuted
             )

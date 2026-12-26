@@ -29,6 +29,7 @@ class RouteWeatherRepository(
 
     private val coordRegex = Regex("^(-?\\d+(\\.\\d+)?)\\s*,\\s*(-?\\d+(\\.\\d+)?)$")
     private val suggestionCache = ConcurrentHashMap<String, List<PlaceSuggestion>>()
+    private val reverseGeocodeCache = ConcurrentHashMap<String, String>()
 
     private companion object {
         const val USER_AGENT = "RoadTripWeatherAndroid/1.0"
@@ -38,6 +39,26 @@ class RouteWeatherRepository(
         const val MAX_SUGGESTIONS = 5
         val NORTH_AMERICA_CODES = setOf("US", "CA", "MX", "PR")
         val US_CODES = setOf("US", "PR")
+        val STATE_ABBREVS = mapOf(
+            "alabama" to "AL", "alaska" to "AK", "arizona" to "AZ", "arkansas" to "AR",
+            "california" to "CA", "colorado" to "CO", "connecticut" to "CT", "delaware" to "DE",
+            "district of columbia" to "DC", "florida" to "FL", "georgia" to "GA", "hawaii" to "HI",
+            "idaho" to "ID", "illinois" to "IL", "indiana" to "IN", "iowa" to "IA",
+            "kansas" to "KS", "kentucky" to "KY", "louisiana" to "LA", "maine" to "ME",
+            "maryland" to "MD", "massachusetts" to "MA", "michigan" to "MI", "minnesota" to "MN",
+            "mississippi" to "MS", "missouri" to "MO", "montana" to "MT", "nebraska" to "NE",
+            "nevada" to "NV", "new hampshire" to "NH", "new jersey" to "NJ", "new mexico" to "NM",
+            "new york" to "NY", "north carolina" to "NC", "north dakota" to "ND", "ohio" to "OH",
+            "oklahoma" to "OK", "oregon" to "OR", "pennsylvania" to "PA", "rhode island" to "RI",
+            "south carolina" to "SC", "south dakota" to "SD", "tennessee" to "TN", "texas" to "TX",
+            "utah" to "UT", "vermont" to "VT", "virginia" to "VA", "washington" to "WA",
+            "west virginia" to "WV", "wisconsin" to "WI", "wyoming" to "WY",
+            "puerto rico" to "PR",
+            "alberta" to "AB", "british columbia" to "BC", "manitoba" to "MB", "new brunswick" to "NB",
+            "newfoundland and labrador" to "NL", "nova scotia" to "NS", "ontario" to "ON",
+            "prince edward island" to "PE", "quebec" to "QC", "québec" to "QC", "saskatchewan" to "SK",
+            "northwest territories" to "NT", "nunavut" to "NU", "yukon" to "YT"
+        )
     }
 
     suspend fun geocodePlace(query: String): LatLon = withContext(Dispatchers.IO) {
@@ -123,7 +144,7 @@ class RouteWeatherRepository(
     suspend fun fetchRoute(origin: LatLon, dest: LatLon): RouteResult = withContext(Dispatchers.IO) {
         val url = String.format(
             Locale.US,
-            "https://router.project-osrm.org/route/v1/driving/%f,%f;%f,%f?overview=simplified&geometries=geojson",
+            "https://router.project-osrm.org/route/v1/driving/%f,%f;%f,%f?overview=full&geometries=geojson",
             origin.lon,
             origin.lat,
             dest.lon,
@@ -209,12 +230,73 @@ class RouteWeatherRepository(
         }
     }
 
-    fun autocompleteCacheCount(): Int = suggestionCache.size
+    fun autocompleteCacheCount(): Int = suggestionCache.size + reverseGeocodeCache.size
 
     fun clearAutocompleteCache(): Int {
-        val count = suggestionCache.size
+        val count = suggestionCache.size + reverseGeocodeCache.size
         suggestionCache.clear()
+        reverseGeocodeCache.clear()
         return count
+    }
+
+    suspend fun reverseGeocodePlace(lat: Double, lon: Double): String = withContext(Dispatchers.IO) {
+        val key = String.format(Locale.US, "%.2f,%.2f", lat, lon)
+        reverseGeocodeCache[key]?.let { return@withContext it }
+
+        val resolved = runCatching {
+            val url = "https://photon.komoot.io/reverse".toHttpUrl().newBuilder()
+                .addQueryParameter("lat", String.format(Locale.US, "%.4f", lat))
+                .addQueryParameter("lon", String.format(Locale.US, "%.4f", lon))
+                .addQueryParameter("lang", "en")
+                .build()
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", USER_AGENT)
+                .build()
+
+            val shortClient = client.newBuilder()
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(6, TimeUnit.SECONDS)
+                .build()
+
+            shortClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use ""
+                parseReversePhotonTown(response.body?.string().orEmpty())
+            }
+        }.getOrDefault("")
+
+        if (resolved.isNotBlank()) {
+            reverseGeocodeCache[key] = resolved
+        }
+        resolved
+    }
+
+    private fun parseReversePhotonTown(body: String): String {
+        if (body.isBlank()) return ""
+        val features = JSONObject(body).optJSONArray("features") ?: return ""
+        if (features.length() == 0) return ""
+
+        val props = features.optJSONObject(0)?.optJSONObject("properties") ?: return ""
+        val city = props.optString("city").trim()
+        val town = props.optString("town").trim()
+        val village = props.optString("village").trim()
+        val municipality = props.optString("municipality").trim()
+        val locality = props.optString("locality").trim()
+        val county = props.optString("county").trim()
+        val name = props.optString("name").trim()
+        val stateRaw = props.optString("state").trim()
+
+        val place = listOf(city, town, village, municipality, locality, county, name)
+            .firstOrNull { it.isNotBlank() }
+            ?: return ""
+
+        val region = STATE_ABBREVS[stateRaw.lowercase(Locale.US)] ?: stateRaw
+        return if (region.isNotBlank() && !region.equals(place, ignoreCase = true)) {
+            "$place, $region"
+        } else {
+            place
+        }
     }
 
     suspend fun searchPlaceSuggestions(query: String): List<PlaceSuggestion> = withContext(Dispatchers.IO) {

@@ -76,9 +76,9 @@
     <string name="settings_section_appearance">APPEARANCE</string>
     <string name="settings_appearance_subtitle">Choose how RoadTrip Weather looks day or night.</string>
     <string name="theme_dark_title">Dark</string>
-    <string name="theme_dark_subtitle">Low-glare slate-blue palette for night driving</string>
+    <string name="theme_dark_subtitle">Low-glare matte charcoal palette for night driving</string>
     <string name="theme_light_title">Light</string>
-    <string name="theme_light_subtitle">Bright high-contrast surfaces for daytime visibility</string>
+    <string name="theme_light_subtitle">Warm stone &amp; high-contrast cards for daytime visibility</string>
     <string name="theme_system_title">System Default</string>
     <string name="theme_system_subtitle">Automatically match your device theme setting</string>
 
