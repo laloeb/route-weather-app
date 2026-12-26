@@ -5,13 +5,13 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,10 +22,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -103,6 +104,7 @@ fun RoadTripScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlannerMainContent(
     state: RoadTripUiState,
@@ -111,8 +113,15 @@ private fun PlannerMainContent(
     val colors = RoadTripTheme.colors
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    val scrollState = rememberScrollState()
     var showDateTimeDialog by remember { mutableStateOf(false) }
+
+    val evaluation = state.evaluation
+    val evaluatedCheckpoints = evaluation?.checkpoints.orEmpty()
+    val mapBringIntoView = remember { BringIntoViewRequester() }
+    val checkpointRequesters = remember(evaluatedCheckpoints.size) {
+        List(evaluatedCheckpoints.size) { BringIntoViewRequester() }
+    }
 
     val fetchingGpsMsg = stringResource(R.string.info_gps_fetching)
     val gpsPermissionMsg = stringResource(R.string.error_gps_permission)
@@ -182,252 +191,219 @@ private fun PlannerMainContent(
                     onSettingsClick = viewModel::openSettings
                 )
 
-                val evaluation = state.evaluation
-                val evaluatedCheckpoints = evaluation?.checkpoints.orEmpty()
-
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 16.dp,
-                        bottom = 24.dp
-                    ),
+                // Use verticalScroll instead of LazyColumn so OSMDroid's MapView stays alive
+                // during scrolling (only 10–16 timeline cards exist, avoiding detach/recreate ANRs).
+                Column(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .fillMaxSize()
+                        .verticalScroll(scrollState)
                         .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)
                 ) {
                     // Status banner
                     if (state.statusBanner != null) {
-                        item(key = "status_banner") {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                StatusBannerCard(
-                                    banner = state.statusBanner,
-                                    onDismiss = viewModel::dismissStatus,
-                                    modifier = Modifier.widthIn(max = 1120.dp)
-                                )
+                        StatusBannerCard(
+                            banner = state.statusBanner,
+                            onDismiss = viewModel::dismissStatus,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1120.dp)
+                        )
+                    }
+
+                    // Top controls + map (2-column on wide screens, stacked on phones)
+                    val onMapMarkerClick: (Int) -> Unit = remember(checkpointRequesters) {
+                        { idx ->
+                            viewModel.selectCheckpoint(idx, panMap = false)
+                            coroutineScope.launch {
+                                checkpointRequesters.getOrNull(idx)?.bringIntoView()
                             }
                         }
                     }
 
-                    // Top controls + map (2-column on wide screens, stacked on phones)
-                    item(key = "controls_and_map") {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxWidth()
+                    if (isWideScreen) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1120.dp)
                         ) {
-                            val onMapMarkerClick: (Int) -> Unit = { idx ->
-                                viewModel.selectCheckpoint(idx, panMap = false)
-                                val baseIndex = 1 +
-                                    (if (state.statusBanner != null) 1 else 0) +
-                                    1 + // summary_metrics
-                                    (if (state.smartInsight != null) 1 else 0) +
-                                    1 + // departure_shift
-                                    1   // timeline_header
-                                val targetItemIdx = baseIndex + idx
-                                coroutineScope.launch {
-                                    if (targetItemIdx < listState.layoutInfo.totalItemsCount) {
-                                        listState.animateScrollToItem(targetItemIdx)
-                                    }
-                                }
-                            }
-
-                            if (isWideScreen) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    verticalAlignment = Alignment.Top,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = 1120.dp)
-                                ) {
-                                    RoutePlannerCard(
-                                        state = state,
-                                        onOriginChanged = viewModel::onOriginChanged,
-                                        onDestChanged = viewModel::onDestChanged,
-                                        onSuggestionSelected = viewModel::selectSuggestion,
-                                        onDismissAutocomplete = viewModel::dismissAutocomplete,
-                                        onSwapClick = viewModel::swapEndpoints,
-                                        onGpsClick = { requestGpsLocation() },
-                                        onSampleClick = viewModel::applySampleRoute,
-                                        onDepartureClick = { showDateTimeDialog = true },
-                                        onChangePaceClick = viewModel::openSettings,
-                                        onPlanTripClick = viewModel::planTrip,
-                                        modifier = Modifier.weight(5f)
-                                    )
-                                    RouteMapCard(
-                                        state = state,
-                                        onMarkerClick = onMapMarkerClick,
-                                        onDismissPopup = viewModel::dismissMapPopup,
-                                        mapHeightDp = 490,
-                                        modifier = Modifier.weight(7f)
-                                    )
-                                }
-                            } else {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = 680.dp)
-                                ) {
-                                    RoutePlannerCard(
-                                        state = state,
-                                        onOriginChanged = viewModel::onOriginChanged,
-                                        onDestChanged = viewModel::onDestChanged,
-                                        onSuggestionSelected = viewModel::selectSuggestion,
-                                        onDismissAutocomplete = viewModel::dismissAutocomplete,
-                                        onSwapClick = viewModel::swapEndpoints,
-                                        onGpsClick = { requestGpsLocation() },
-                                        onSampleClick = viewModel::applySampleRoute,
-                                        onDepartureClick = { showDateTimeDialog = true },
-                                        onChangePaceClick = viewModel::openSettings,
-                                        onPlanTripClick = viewModel::planTrip
-                                    )
-                                    RouteMapCard(
-                                        state = state,
-                                        onMarkerClick = onMapMarkerClick,
-                                        onDismissPopup = viewModel::dismissMapPopup,
-                                        mapHeightDp = if (isMediumOrWide) 420 else 340
-                                    )
-                                }
-                            }
+                            RoutePlannerCard(
+                                state = state,
+                                onOriginChanged = viewModel::onOriginChanged,
+                                onDestChanged = viewModel::onDestChanged,
+                                onSuggestionSelected = viewModel::selectSuggestion,
+                                onDismissAutocomplete = viewModel::dismissAutocomplete,
+                                onSwapClick = viewModel::swapEndpoints,
+                                onGpsClick = { requestGpsLocation() },
+                                onSampleClick = viewModel::applySampleRoute,
+                                onDepartureClick = { showDateTimeDialog = true },
+                                onChangePaceClick = viewModel::openSettings,
+                                onPlanTripClick = viewModel::planTrip,
+                                modifier = Modifier.weight(5f)
+                            )
+                            RouteMapCard(
+                                routePoints = state.routePoints,
+                                evaluatedCheckpoints = evaluatedCheckpoints,
+                                checkpointCount = state.checkpoints.size,
+                                originName = state.originName,
+                                destName = state.destName,
+                                selectedCheckpointIdx = state.selectedCheckpointIdx,
+                                isPopupVisible = state.isPopupVisible,
+                                routeFitNonce = state.routeFitNonce,
+                                panToSelectedNonce = state.panToSelectedNonce,
+                                unitSystem = state.settings.unitSystem,
+                                timeFormat = state.settings.timeFormat,
+                                onMarkerClick = onMapMarkerClick,
+                                onDismissPopup = viewModel::dismissMapPopup,
+                                mapHeightDp = 490,
+                                modifier = Modifier
+                                    .weight(7f)
+                                    .bringIntoViewRequester(mapBringIntoView)
+                            )
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 680.dp)
+                        ) {
+                            RoutePlannerCard(
+                                state = state,
+                                onOriginChanged = viewModel::onOriginChanged,
+                                onDestChanged = viewModel::onDestChanged,
+                                onSuggestionSelected = viewModel::selectSuggestion,
+                                onDismissAutocomplete = viewModel::dismissAutocomplete,
+                                onSwapClick = viewModel::swapEndpoints,
+                                onGpsClick = { requestGpsLocation() },
+                                onSampleClick = viewModel::applySampleRoute,
+                                onDepartureClick = { showDateTimeDialog = true },
+                                onChangePaceClick = viewModel::openSettings,
+                                onPlanTripClick = viewModel::planTrip
+                            )
+                            RouteMapCard(
+                                routePoints = state.routePoints,
+                                evaluatedCheckpoints = evaluatedCheckpoints,
+                                checkpointCount = state.checkpoints.size,
+                                originName = state.originName,
+                                destName = state.destName,
+                                selectedCheckpointIdx = state.selectedCheckpointIdx,
+                                isPopupVisible = state.isPopupVisible,
+                                routeFitNonce = state.routeFitNonce,
+                                panToSelectedNonce = state.panToSelectedNonce,
+                                unitSystem = state.settings.unitSystem,
+                                timeFormat = state.settings.timeFormat,
+                                onMarkerClick = onMapMarkerClick,
+                                onDismissPopup = viewModel::dismissMapPopup,
+                                mapHeightDp = if (isMediumOrWide) 420 else 340,
+                                modifier = Modifier.bringIntoViewRequester(mapBringIntoView)
+                            )
                         }
                     }
 
                     // Results section
                     if (evaluation != null && evaluatedCheckpoints.isNotEmpty()) {
-                        item(key = "summary_metrics") {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                SummaryMetricsGrid(
-                                    totalDistanceMeters = state.totalDistanceMeters,
-                                    totalDriveSeconds = state.totalDriveSeconds,
-                                    evaluation = evaluation,
-                                    isWideScreen = isMediumOrWide,
-                                    unitSystem = state.settings.unitSystem,
-                                    timeFormat = state.settings.timeFormat,
-                                    modifier = Modifier.widthIn(max = 1120.dp)
-                                )
-                            }
-                        }
+                        SummaryMetricsGrid(
+                            totalDistanceMeters = state.totalDistanceMeters,
+                            totalDriveSeconds = state.totalDriveSeconds,
+                            evaluation = evaluation,
+                            isWideScreen = isMediumOrWide,
+                            unitSystem = state.settings.unitSystem,
+                            timeFormat = state.settings.timeFormat,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1120.dp)
+                        )
 
                         state.smartInsight?.let { insight ->
-                            item(key = "smart_insight") {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    SmartInsightBanner(
-                                        insight = insight,
-                                        onApplyShift = viewModel::applySuggestedShift,
-                                        modifier = Modifier.widthIn(max = 1120.dp)
-                                    )
-                                }
-                            }
+                            SmartInsightBanner(
+                                insight = insight,
+                                onApplyShift = viewModel::applySuggestedShift,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 1120.dp)
+                            )
                         }
 
-                        item(key = "departure_shift") {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                DepartureShiftCard(
-                                    shiftMinutes = state.shiftMinutes,
-                                    effectiveStartMs = evaluation.startMs,
-                                    timeFormat = state.settings.timeFormat,
-                                    onShiftChanged = viewModel::updateShiftMinutes,
-                                    onAddDelay = viewModel::addDelayMinutes,
-                                    onResetShift = viewModel::resetShift,
-                                    modifier = Modifier.widthIn(max = 1120.dp)
+                        DepartureShiftCard(
+                            shiftMinutes = state.shiftMinutes,
+                            effectiveStartMs = evaluation.startMs,
+                            timeFormat = state.settings.timeFormat,
+                            onShiftChanged = viewModel::updateShiftMinutes,
+                            onAddDelay = viewModel::addDelayMinutes,
+                            onResetShift = viewModel::resetShift,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1120.dp)
+                        )
+
+                        Surface(
+                            color = colors.surfaceTranslucent,
+                            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 1120.dp)
+                                .border(
+                                    1.dp,
+                                    colors.border,
+                                    RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
                                 )
-                            }
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                        ) {
+                            TimelineHeaderCard()
                         }
 
-                        item(key = "timeline_header") {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxWidth()
+                        evaluatedCheckpoints.forEachIndexed { idx, cp ->
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 1120.dp)
+                                    .bringIntoViewRequester(checkpointRequesters[idx])
                             ) {
-                                Surface(
-                                    color = colors.surfaceTranslucent,
-                                    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = 1120.dp)
-                                        .border(
-                                            1.dp,
-                                            colors.border,
-                                            RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
-                                        )
-                                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                                ) {
-                                    TimelineHeaderCard()
+                                if (cp.addedStopHere > 0) {
+                                    PitStopBadgeRow(addedStopMinutes = cp.addedStopHere)
                                 }
-                            }
-                        }
-
-                        items(
-                            items = evaluatedCheckpoints,
-                            key = { "checkpoint_${it.index}" }
-                        ) { cp ->
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = 1120.dp)
-                                ) {
-                                    if (cp.addedStopHere > 0) {
-                                        PitStopBadgeRow(addedStopMinutes = cp.addedStopHere)
-                                    }
-                                    CheckpointTimelineCard(
-                                        checkpoint = cp,
-                                        totalCount = evaluatedCheckpoints.size,
-                                        originName = state.originName,
-                                        destName = state.destName,
-                                        isSelected = state.selectedCheckpointIdx == cp.index,
-                                        unitSystem = state.settings.unitSystem,
-                                        timeFormat = state.settings.timeFormat,
-                                        thresholds = state.settings.riskThresholds,
-                                        onClick = {
-                                            viewModel.selectCheckpoint(cp.index, panMap = true)
-                                            coroutineScope.launch {
-                                                val mapItemIdx = if (state.statusBanner != null) 1 else 0
-                                                listState.animateScrollToItem(mapItemIdx)
-                                            }
+                                CheckpointTimelineCard(
+                                    checkpoint = cp,
+                                    totalCount = evaluatedCheckpoints.size,
+                                    originName = state.originName,
+                                    destName = state.destName,
+                                    isSelected = state.selectedCheckpointIdx == cp.index,
+                                    unitSystem = state.settings.unitSystem,
+                                    timeFormat = state.settings.timeFormat,
+                                    thresholds = state.settings.riskThresholds,
+                                    onClick = {
+                                        viewModel.selectCheckpoint(cp.index, panMap = true)
+                                        coroutineScope.launch {
+                                            mapBringIntoView.bringIntoView()
                                         }
-                                    )
-                                }
+                                    }
+                                )
                             }
                         }
                     }
 
                     // Footer attribution
-                    item(key = "footer") {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.footer_attribution),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textFaint,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.widthIn(max = 640.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.footer_attribution),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textFaint,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.widthIn(max = 640.dp)
+                        )
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }

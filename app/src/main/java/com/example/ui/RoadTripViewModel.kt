@@ -416,9 +416,10 @@ class RoadTripViewModel(
 
     fun updateShiftMinutes(rawMinutes: Int) {
         val clamped = rawMinutes.coerceIn(-180, 1440)
-        val snapped = ((clamped + if (clamped >= 0) 7 else -7) / 15) * 15
+        val snapped = (((clamped + if (clamped >= 0) 7 else -7) / 15) * 15).coerceIn(-180, 1440)
+        if (_uiState.value.shiftMinutes == snapped) return
         _uiState.update { current ->
-            recalculateFromCache(current.copy(shiftMinutes = snapped.coerceIn(-180, 1440)))
+            recalculateFromCache(current.copy(shiftMinutes = snapped))
         }
     }
 

@@ -123,7 +123,7 @@ class RouteWeatherRepository(
     suspend fun fetchRoute(origin: LatLon, dest: LatLon): RouteResult = withContext(Dispatchers.IO) {
         val url = String.format(
             Locale.US,
-            "https://router.project-osrm.org/route/v1/driving/%f,%f;%f,%f?overview=full&geometries=geojson",
+            "https://router.project-osrm.org/route/v1/driving/%f,%f;%f,%f?overview=simplified&geometries=geojson",
             origin.lon,
             origin.lat,
             dest.lon,

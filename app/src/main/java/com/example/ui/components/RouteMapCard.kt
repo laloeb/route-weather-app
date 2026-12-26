@@ -57,11 +57,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.domain.EvaluatedCheckpoint
+import com.example.domain.LatLon
 import com.example.domain.RouteMath
 import com.example.domain.TimeFormat
 import com.example.domain.UnitSystem
 import com.example.domain.WeatherRisk
-import com.example.ui.RoadTripUiState
 import com.example.ui.theme.RoadTripTheme
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
@@ -69,12 +69,43 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
+import kotlin.math.ceil
 import kotlin.math.roundToInt
+
+private const val MAX_RENDERED_POLYLINE_POINTS = 500
+
+private data class MarkerIconKey(
+    val risk: WeatherRisk,
+    val isEndpoint: Boolean,
+    val isSelected: Boolean,
+    val isDark: Boolean
+)
+
+private class MapRenderCache {
+    var lastIsDark: Boolean? = null
+    var lastRoutePointsRef: List<LatLon>? = null
+    var lastPolylineHex: String? = null
+    var lastMarkerSignature: List<MarkerIconKey>? = null
+    var lastMarkerCoords: List<Pair<Double, Double>>? = null
+    var routePolyline: Polyline? = null
+    val markers: MutableList<Marker> = mutableListOf()
+    val iconCache: MutableMap<MarkerIconKey, BitmapDrawable> = mutableMapOf()
+}
 
 @SuppressLint("ClickableViewAccessibility")
 @Composable
 fun RouteMapCard(
-    state: RoadTripUiState,
+    routePoints: List<LatLon>,
+    evaluatedCheckpoints: List<EvaluatedCheckpoint>,
+    checkpointCount: Int,
+    originName: String,
+    destName: String,
+    selectedCheckpointIdx: Int?,
+    isPopupVisible: Boolean,
+    routeFitNonce: Int,
+    panToSelectedNonce: Int,
+    unitSystem: UnitSystem,
+    timeFormat: TimeFormat,
     onMarkerClick: (Int) -> Unit,
     onDismissPopup: () -> Unit,
     mapHeightDp: Int = 380,
@@ -91,6 +122,7 @@ fun RouteMapCard(
 
     var lastFittedNonce by remember { mutableIntStateOf(0) }
     var lastPannedNonce by remember { mutableIntStateOf(0) }
+    val renderCache = remember { MapRenderCache() }
 
     val darkTileFilter = remember {
         val satMatrix = ColorMatrix().apply { setSaturation(0.85f) }
@@ -142,15 +174,20 @@ fun RouteMapCard(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            renderCache.routePolyline = null
+            renderCache.markers.clear()
+            renderCache.iconCache.clear()
+            mapView.overlays.clear()
             mapView.onDetach()
         }
     }
 
     // Fit bounding box when a new route is calculated
-    LaunchedEffect(state.routeFitNonce) {
-        if (state.routeFitNonce > lastFittedNonce && state.routePoints.isNotEmpty()) {
-            lastFittedNonce = state.routeFitNonce
-            val geoPoints = state.routePoints.map { GeoPoint(it.lat, it.lon) }
+    LaunchedEffect(routeFitNonce) {
+        if (routeFitNonce > lastFittedNonce && routePoints.isNotEmpty()) {
+            lastFittedNonce = routeFitNonce
+            val sampled = downsamplePoints(routePoints, 150)
+            val geoPoints = sampled.map { GeoPoint(it.lat, it.lon) }
             val box = BoundingBox.fromGeoPointsSafe(geoPoints)
             mapView.post {
                 runCatching {
@@ -161,19 +198,18 @@ fun RouteMapCard(
     }
 
     // Smoothly pan to selected checkpoint when tapped from timeline
-    LaunchedEffect(state.panToSelectedNonce) {
-        if (state.panToSelectedNonce > lastPannedNonce) {
-            lastPannedNonce = state.panToSelectedNonce
-            val idx = state.selectedCheckpointIdx
-            val cp = state.evaluation?.checkpoints?.getOrNull(idx ?: -1)
+    LaunchedEffect(panToSelectedNonce) {
+        if (panToSelectedNonce > lastPannedNonce) {
+            lastPannedNonce = panToSelectedNonce
+            val cp = evaluatedCheckpoints.getOrNull(selectedCheckpointIdx ?: -1)
             if (cp != null) {
                 mapView.controller.animateTo(GeoPoint(cp.lat, cp.lon))
             }
         }
     }
 
-    val selectedCp: EvaluatedCheckpoint? = if (state.isPopupVisible && state.selectedCheckpointIdx != null) {
-        state.evaluation?.checkpoints?.getOrNull(state.selectedCheckpointIdx)
+    val selectedCp: EvaluatedCheckpoint? = if (isPopupVisible && selectedCheckpointIdx != null) {
+        evaluatedCheckpoints.getOrNull(selectedCheckpointIdx)
     } else {
         null
     }
@@ -206,9 +242,9 @@ fun RouteMapCard(
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.textPrimary
                     )
-                    if (state.checkpoints.isNotEmpty()) {
+                    if (checkpointCount > 0) {
                         Text(
-                            text = "(${state.checkpoints.size})",
+                            text = "($checkpointCount)",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMuted
                         )
@@ -235,70 +271,125 @@ fun RouteMapCard(
                 AndroidView(
                     factory = { mapView },
                     update = { map ->
-                        // Switch tile brightness filter based on active Light/Dark theme
-                        map.overlayManager.tilesOverlay.setColorFilter(
-                            if (isDark) darkTileFilter else null
-                        )
+                        var needsInvalidate = false
 
-                        map.overlays.clear()
-
-                        // Draw route polyline
-                        if (state.routePoints.size >= 2) {
-                            val polyline = Polyline(map).apply {
-                                setPoints(state.routePoints.map { GeoPoint(it.lat, it.lon) })
-                                outlinePaint.color = AndroidColor.parseColor(polylineHex)
-                                outlinePaint.strokeWidth = 10f
-                                outlinePaint.strokeCap = Paint.Cap.ROUND
-                                outlinePaint.strokeJoin = Paint.Join.ROUND
-                                outlinePaint.alpha = 225
-                            }
-                            map.overlays.add(polyline)
+                        // Update tile color filter only when theme actually changes
+                        if (renderCache.lastIsDark != isDark) {
+                            renderCache.lastIsDark = isDark
+                            map.overlayManager.tilesOverlay.setColorFilter(
+                                if (isDark) darkTileFilter else null
+                            )
+                            needsInvalidate = true
                         }
 
-                        // Draw checkpoint circle markers
-                        val density = map.context.resources.displayMetrics.density
-                        val evaluated = state.evaluation?.checkpoints.orEmpty()
-                        evaluated.forEachIndexed { idx, cp ->
-                            val isEndpoint = idx == 0 || idx == evaluated.lastIndex
-                            val isSelected = idx == state.selectedCheckpointIdx
-                            val riskColorHex = when (cp.weather?.wmo?.risk) {
-                                WeatherRisk.HAZARD -> "#F43F5E"
-                                WeatherRisk.CAUTION -> if (isDark) "#FBBF24" else "#F59E0B"
-                                else -> if (isDark) "#34D399" else "#10B981"
-                            }
-                            val radiusDp = when {
-                                isSelected -> 11f
-                                isEndpoint -> 9f
-                                else -> 7f
-                            }
-                            val markerBitmap = createCircleMarkerBitmap(
-                                fillHex = riskColorHex,
-                                borderHex = markerBorderHex,
-                                haloHex = polylineHex,
-                                radiusPx = radiusDp * density,
-                                borderPx = 2.5f * density,
-                                selected = isSelected,
-                                density = density
-                            )
-                            val marker = Marker(map).apply {
-                                position = GeoPoint(cp.lat, cp.lon)
-                                icon = BitmapDrawable(map.context.resources, markerBitmap)
-                                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                                infoWindow = null
-                                setOnMarkerClickListener { _, _ ->
-                                    currentOnMarkerClick(idx)
-                                    true
+                        // Reuse a single Polyline overlay and update only when route or color changes
+                        if (renderCache.lastRoutePointsRef !== routePoints ||
+                            renderCache.lastPolylineHex != polylineHex
+                        ) {
+                            renderCache.lastRoutePointsRef = routePoints
+                            renderCache.lastPolylineHex = polylineHex
+
+                            if (routePoints.size >= 2) {
+                                val simplifiedPoints = downsamplePoints(routePoints, MAX_RENDERED_POLYLINE_POINTS)
+                                val line = renderCache.routePolyline ?: Polyline(map).apply {
+                                    outlinePaint.strokeWidth = 10f
+                                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                                    outlinePaint.strokeJoin = Paint.Join.ROUND
+                                    outlinePaint.alpha = 225
+                                    map.overlays.add(0, this)
+                                    renderCache.routePolyline = this
+                                }
+                                line.outlinePaint.color = AndroidColor.parseColor(polylineHex)
+                                line.setPoints(simplifiedPoints.map { GeoPoint(it.lat, it.lon) })
+                            } else {
+                                renderCache.routePolyline?.let {
+                                    map.overlays.remove(it)
+                                    renderCache.routePolyline = null
                                 }
                             }
-                            map.overlays.add(marker)
+                            needsInvalidate = true
                         }
 
-                        map.invalidate()
+                        // Compute lightweight marker keys so we only touch markers when icons/positions change
+                        val newSignature = evaluatedCheckpoints.mapIndexed { idx, cp ->
+                            MarkerIconKey(
+                                risk = cp.weather?.wmo?.risk ?: WeatherRisk.CLEAR,
+                                isEndpoint = idx == 0 || idx == evaluatedCheckpoints.lastIndex,
+                                isSelected = idx == selectedCheckpointIdx,
+                                isDark = isDark
+                            )
+                        }
+                        val newCoords = evaluatedCheckpoints.map { it.lat to it.lon }
+
+                        if (renderCache.lastMarkerSignature != newSignature ||
+                            renderCache.lastMarkerCoords != newCoords
+                        ) {
+                            val coordsChanged = renderCache.lastMarkerCoords != newCoords
+                            renderCache.lastMarkerSignature = newSignature
+                            renderCache.lastMarkerCoords = newCoords
+
+                            val density = map.context.resources.displayMetrics.density
+
+                            // Adjust marker pool size in place instead of clearing all overlays
+                            while (renderCache.markers.size > evaluatedCheckpoints.size) {
+                                val removed = renderCache.markers.removeAt(renderCache.markers.lastIndex)
+                                map.overlays.remove(removed)
+                            }
+                            while (renderCache.markers.size < evaluatedCheckpoints.size) {
+                                val idx = renderCache.markers.size
+                                val marker = Marker(map).apply {
+                                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                                    infoWindow = null
+                                    setOnMarkerClickListener { _, _ ->
+                                        currentOnMarkerClick(idx)
+                                        true
+                                    }
+                                }
+                                renderCache.markers.add(marker)
+                                map.overlays.add(marker)
+                            }
+
+                            evaluatedCheckpoints.forEachIndexed { idx, cp ->
+                                val marker = renderCache.markers[idx]
+                                if (coordsChanged) {
+                                    marker.position = GeoPoint(cp.lat, cp.lon)
+                                }
+                                val key = newSignature[idx]
+                                val drawable = renderCache.iconCache.getOrPut(key) {
+                                    val riskColorHex = when (key.risk) {
+                                        WeatherRisk.HAZARD -> "#F43F5E"
+                                        WeatherRisk.CAUTION -> if (key.isDark) "#FBBF24" else "#F59E0B"
+                                        WeatherRisk.CLEAR -> if (key.isDark) "#34D399" else "#10B981"
+                                    }
+                                    val radiusDp = when {
+                                        key.isSelected -> 11f
+                                        key.isEndpoint -> 9f
+                                        else -> 7f
+                                    }
+                                    val bmp = createCircleMarkerBitmap(
+                                        fillHex = riskColorHex,
+                                        borderHex = markerBorderHex,
+                                        haloHex = polylineHex,
+                                        radiusPx = radiusDp * density,
+                                        borderPx = 2.5f * density,
+                                        selected = key.isSelected,
+                                        density = density
+                                    )
+                                    BitmapDrawable(map.context.resources, bmp)
+                                }
+                                marker.icon = drawable
+                            }
+                            needsInvalidate = true
+                        }
+
+                        if (needsInvalidate) {
+                            map.invalidate()
+                        }
                     },
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Theme-aware popup card matching Leaflet popup
+                // Theme-aware popup card
                 androidx.compose.animation.AnimatedVisibility(
                     visible = selectedCp != null,
                     enter = fadeIn(),
@@ -308,12 +399,10 @@ fun RouteMapCard(
                         .padding(12.dp)
                 ) {
                     if (selectedCp != null) {
-                        val lastIdx = (state.evaluation?.checkpoints?.lastIndex ?: 0)
-                        val unitSystem = state.settings.unitSystem
-                        val timeFormat = state.settings.timeFormat
+                        val lastIdx = evaluatedCheckpoints.lastIndex.coerceAtLeast(0)
                         val title = when (selectedCp.index) {
-                            0 -> "Start: ${state.originName}"
-                            lastIdx -> "Finish: ${state.destName}"
+                            0 -> "Start: $originName"
+                            lastIdx -> "Finish: $destName"
                             else -> RouteMath.formatMilestone(selectedCp.distanceMiles, unitSystem)
                         }
                         MapCheckpointPopup(
@@ -328,6 +417,21 @@ fun RouteMapCard(
             }
         }
     }
+}
+
+private fun downsamplePoints(points: List<LatLon>, maxPoints: Int): List<LatLon> {
+    if (points.size <= maxPoints || maxPoints < 2) return points
+    val step = ceil((points.size - 1).toDouble() / (maxPoints - 1).toDouble()).toInt().coerceAtLeast(1)
+    val result = ArrayList<LatLon>(maxPoints + 1)
+    var i = 0
+    while (i < points.size) {
+        result.add(points[i])
+        i += step
+    }
+    if (result.last() != points.last()) {
+        result.add(points.last())
+    }
+    return result
 }
 
 @Composable
